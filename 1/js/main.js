@@ -4,6 +4,7 @@
  * ============================================================================
  */
 let phaserGame = null;
+let adBlockDetected = false;
 
 /**
  * 檢查有沒有新版：GitHub Pages 會把 index.html 快取 10 分鐘，玩家可能拿到舊的 index.html（連帶載入舊版號的檔案）。
@@ -105,14 +106,144 @@ function setupAdBarLayout() {
     return fitAdBar;
 }
 
+/**
+ * 禁止開啟廣告遮蔽器：透過四層偵測（底部廣告腳本載入失敗、廣告網域連線測試、EasyList 誘餌元素、#ad-bar DOM 狀態）
+ * 攔截擋廣告外掛、瀏覽器內建防護（Brave 等）與 DNS 擋廣告；確認非單純斷線後蓋上提示畫面並停止遊戲。
+ */
+function setupAdBlockGuard() {
+    const overlay = document.getElementById('guard-overlay');
+    if (!overlay) return;
+
+    let bait = null;
+    let checkTimer = null;
+
+    const activateBlock = () => {
+        if (adBlockDetected) return;
+        adBlockDetected = true;
+        if (checkTimer) {
+            clearInterval(checkTimer);
+            checkTimer = null;
+        }
+        overlay.hidden = false;
+        const wrapper = document.getElementById('game-wrapper');
+        if (wrapper) wrapper.style.display = 'none';
+        if (phaserGame) {
+            if (phaserGame.input) phaserGame.input.enabled = false;
+            phaserGame.pause();
+        }
+        if (audioEngine.ctx) audioEngine.ctx.suspend().catch(() => { });
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        CoverVideo.stop();
+    };
+
+    // 網路請求被擋時，先確認玩家本身有網路（真的斷線時交給 #offline-overlay，避免誤判）
+    const confirmOnlineThenBlock = () => {
+        if (adBlockDetected || navigator.onLine === false) return;
+        if (!window.fetch) {
+            activateBlock();
+            return;
+        }
+        fetch('https://cdn.jsdelivr.net/npm/phaser@3.60.0/package.json', {
+            method: 'HEAD',
+            mode: 'no-cors',
+            cache: 'no-store'
+        })
+            .then(() => {
+                if (navigator.onLine !== false) activateBlock();
+            })
+            .catch(() => { });
+    };
+
+    // 1. 監聽底部實際廣告腳本（bauval.org）是否被攔截
+    window.addEventListener('error', (e) => {
+        const t = e && e.target;
+        if (t && t.tagName === 'SCRIPT' && /bauval\.org/i.test(t.src || '')) {
+            confirmOnlineThenBlock();
+        }
+    }, true);
+
+    // 2. 建立擋廣告規則（EasyList 等）會自動隱藏的誘餌元素
+    const ensureBait = () => {
+        if (bait || !document.body) return;
+        bait = document.createElement('div');
+        bait.className = 'adsbox ad-banner ad-placement pub_300x250 textads banner-ads';
+        bait.setAttribute('aria-hidden', 'true');
+        bait.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:300px;height:250px;pointer-events:none;';
+        bait.innerHTML = '&nbsp;';
+        document.body.appendChild(bait);
+    };
+
+    const isHiddenByFilter = (el, minSize) => {
+        if (!el || !document.body.contains(el)) return true;
+        const cs = window.getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.1) return true;
+        if (el.offsetHeight < minSize || el.getBoundingClientRect().height < minSize) return true;
+        return false;
+    };
+
+    // 3. 檢查誘餌元素與底部 #ad-bar / #ad-slot / 橫幅 iframe 是否被隱藏或移除
+    const checkDomFilters = () => {
+        if (adBlockDetected) return;
+        ensureBait();
+        if (bait && isHiddenByFilter(bait, 10)) {
+            activateBlock();
+            return;
+        }
+        const adBar = document.getElementById('ad-bar');
+        const adSlot = document.getElementById('ad-slot');
+        if (isHiddenByFilter(adBar, 10) || isHiddenByFilter(adSlot, 10)) {
+            activateBlock();
+            return;
+        }
+        const iframes = adSlot.querySelectorAll('iframe');
+        for (let i = 0; i < iframes.length; i++) {
+            const ifr = iframes[i];
+            if (Number(ifr.getAttribute('width')) >= 100 && Number(ifr.getAttribute('height')) >= 30) {
+                if (ifr.style.display !== 'none' && isHiddenByFilter(ifr, 10)) {
+                    activateBlock();
+                    return;
+                }
+            }
+        }
+    };
+
+    // 4. 主動測試廣告網域連線（攔截 DNS 擋廣告、瀏覽器內建擋廣告與外掛網路規則）
+    const probeAdNetwork = () => {
+        if (adBlockDetected || !window.fetch || navigator.onLine === false) return;
+        fetch(`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?_=${Date.now()}`, {
+            mode: 'no-cors',
+            cache: 'no-store'
+        }).catch(() => {
+            confirmOnlineThenBlock();
+        });
+    };
+
+    const startChecks = () => {
+        ensureBait();
+        // 等外掛樣式表注入後檢查，並持續定時巡檢（防止進遊戲後才開啟外掛或手動挑掉廣告列）
+        setTimeout(checkDomFilters, 150);
+        setTimeout(checkDomFilters, 800);
+        checkTimer = setInterval(checkDomFilters, 2500);
+        probeAdNetwork();
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startChecks, { once: true });
+    } else {
+        startChecks();
+    }
+}
+
 console.info(`街友本色 I - 煙屁股大作戰 v${APP_VERSION}`);
 checkForNewVersion();
 registerServiceWorker();
 setupOfflineGuard();
+setupAdBlockGuard();
 const fitAdBar = setupAdBarLayout();
 
 window.onload = function () {
     fitAdBar();
+    if (adBlockDetected) return;
     const config = {
         type: IS_LOCAL_FILE ? Phaser.CANVAS : Phaser.AUTO,
         // 本機開檔不能用 XHR 讀圖，改用 <img>

@@ -127,8 +127,18 @@ canvas {
 }
 
 .offline small {
+    max-width: 360px;
     font-size: 13px;
+    line-height: 1.6;
     color: #a8a29e;
+}
+
+#offline-overlay {
+    z-index: 110;
+}
+
+#guard-overlay h1 {
+    font-size: clamp(28px, 8vw, 44px);
 }
 
 .offline .comic-btn {
