@@ -35,7 +35,7 @@ class StreetAudioEngine {
         // 劇情裡阿睿看到鐵盤煙灰缸、眼睛亮起來的驚呼（找不到音檔時改用合成的「哇嗚」+ 亮晶晶音效）
         this.wowLine = { text: 'WOW！', audio: './audio/audio0.mp3' };
 
-        // 在黃金過癮區連續五連擊的台詞（僅供畫面顯示文字，已關閉音效）
+        // 在黃金過癮區連續五連擊的爽叫：只顯示字幕（搭配爽臉圖），不出聲
         this.pleasureLines = [
             { text: "喔～" },
             { text: "送～" },
@@ -48,13 +48,14 @@ class StreetAudioEngine {
         this.lineBags = {};
     }
 
-    // 所有真人配音檔的路徑（開場預先下載用，已排除過癮區音檔）
+    // 所有真人配音檔的路徑（開場預先下載用）
     voiceClipSrcs() {
-        return [...this.taiwaneseBurnLines, this.wowLine].filter(l => l.audio).map(l => l.audio);
+        return [...this.taiwaneseBurnLines, this.wowLine, ...this.pleasureLines].filter(l => l.audio).map(l => l.audio);
     }
 
     // 台詞用「洗牌袋」抽：整副洗亂後依序抽，抽完才重洗，每一輪每句剛好出現一次，
     // 重洗時也避開上一句，不會連續兩次同一句。
+    //（每次各自亂數雖然長期平均，但短時間內常常同一句連出好幾次，玩起來會像只有固定那幾句）
     drawLine(group, pool) {
         const state = this.lineBags[group] || (this.lineBags[group] = { bag: [], last: null });
         while (state.bag.length) {
@@ -455,10 +456,9 @@ class StreetAudioEngine {
         } catch (e) { }
     }
 
-    // 黃金過癮區五連擊：只回傳畫面上要顯示的台詞，不發出任何聲音
-    playPleasureVoice() {
-        const line = this.drawLine('pleasure', this.pleasureLines);
-        return line.text;
+    // 黃金過癮區五連擊的爽叫：只抽一句畫面上要顯示的台詞（不播任何聲音）
+    pickPleasureLine() {
+        return this.drawLine('pleasure', this.pleasureLines).text;
     }
 
     playCoughWarning() {
