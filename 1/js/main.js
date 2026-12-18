@@ -65,12 +65,54 @@ function setupOfflineGuard() {
     if (navigator.onLine === false) goOffline();
 }
 
+/**
+ * 底部固定橫幅廣告（468x60）：螢幕比 468px 窄時（手機直向）等比例縮小，避免左右被裁切，
+ * 並同步更新 --ad-slot-h 讓 #game-wrapper 扣掉實際廣告高度，重新置中 Phaser 畫布。
+ */
+function setupAdBarLayout() {
+    const AD_W = 468;
+    const AD_H = 60;
+
+    const refreshPhaserScale = () => {
+        if (phaserGame && phaserGame.scale) {
+            phaserGame.scale.getParentBounds();
+            phaserGame.scale.refresh();
+        }
+    };
+
+    const fitAdBar = () => {
+        const adSlot = document.getElementById('ad-slot');
+        if (!adSlot) return;
+        const vw = document.documentElement.clientWidth || window.innerWidth;
+        const scale = Math.min(1, vw / AD_W);
+        adSlot.style.transform = scale < 1 ? `scale(${scale})` : '';
+        document.documentElement.style.setProperty('--ad-slot-h', `${Math.ceil(AD_H * scale)}px`);
+        refreshPhaserScale();
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', fitAdBar, { once: true });
+    } else {
+        fitAdBar();
+    }
+    window.addEventListener('resize', fitAdBar);
+
+    const container = document.getElementById('phaser-container');
+    if (container && window.ResizeObserver) {
+        new ResizeObserver(refreshPhaserScale).observe(container);
+    }
+
+    return fitAdBar;
+}
+
 console.info(`街友本色 I - 煙屁股大作戰 v${APP_VERSION}`);
 checkForNewVersion();
 registerServiceWorker();
 setupOfflineGuard();
+const fitAdBar = setupAdBarLayout();
 
 window.onload = function () {
+    fitAdBar();
     const config = {
         type: IS_LOCAL_FILE ? Phaser.CANVAS : Phaser.AUTO,
         // 本機開檔不能用 XHR 讀圖，改用 <img>

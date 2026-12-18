@@ -7,6 +7,11 @@
     box-sizing: border-box;
 }
 
+:root {
+    --ad-slot-h: 60px;
+    --ad-bar-h: calc(var(--ad-slot-h) + 8px + env(safe-area-inset-bottom, 0px));
+}
+
 html,
 body {
     margin: 0;
@@ -21,12 +26,13 @@ body {
 
 #game-wrapper {
     position: relative;
-    width: 100vw;
-    height: 100vh;
-    height: 100dvh;
+    width: 100%;
+    height: calc(100% - var(--ad-bar-h));
+    height: calc(100dvh - var(--ad-bar-h));
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: hidden;
     background: radial-gradient(circle at center, #161c24 0%, #05070a 100%);
 }
 
@@ -36,6 +42,38 @@ body {
     width: 100%;
     height: 100%;
     z-index: 10;
+}
+
+/* 底部橫幅廣告（468x60）：固定在畫面最下方，高度與 #game-wrapper 讓出的 --ad-bar-h 一致，不疊在遊戲上 */
+#ad-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--ad-bar-h);
+    padding: 4px 0 calc(4px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #080a0f;
+    overflow: hidden;
+    z-index: 20;
+    touch-action: auto;
+}
+
+#ad-slot {
+    width: 468px;
+    height: 60px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform-origin: center center;
+}
+
+#ad-slot iframe {
+    display: block;
+    border: 0;
 }
 
 canvas {
