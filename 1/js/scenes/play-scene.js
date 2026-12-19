@@ -147,6 +147,17 @@ class PlayScene extends Phaser.Scene {
             this.stopInhaling();
         });
 
+        // 切分頁、跳出系統通知或視窗失焦時自動放開，避免漏收 pointerup 一路吸到破百燙傷
+        const onLoseFocus = () => this.stopInhaling();
+        const onVisibility = () => { if (document.hidden) this.stopInhaling(); };
+        window.addEventListener('blur', onLoseFocus);
+        document.addEventListener('visibilitychange', onVisibility);
+        this.events.once('shutdown', () => {
+            window.removeEventListener('blur', onLoseFocus);
+            document.removeEventListener('visibilitychange', onVisibility);
+            audioEngine.setInhaleSound(false);
+        });
+
         // 3. TOP HUD (Timer, Score, Selected Cigarette Butt Info, Visual Cigarette Length Bar)
         this.createHUD(W, H, butt);
 
@@ -553,24 +564,24 @@ class PlayScene extends Phaser.Scene {
             audioEngine.setInhaleSound(true, heatRatio);
 
             // Continuous Carrying / Inhaling Score Gain (一直有攜帶/吸食就會加分)
-            const inSweetSpot = (this.heat >= butt.sweetMin && this.heat <= butt.sweetMax);
+            // 99%~99.9% 破百燙傷前仍算在過癮高溫區，並乘上 dutyComp 補回高難度必備的放手降溫時間
+            const inSweetSpot = (this.heat >= butt.sweetMin);
             // 畫面上的 x 倍數（每 0.3 秒重抽）再乘上隱藏的分段倍數（越上面越高，見 SWEET_TIERS）
             const zoneBonus = inSweetSpot ? this.zoneBonus * sweetTierBonus(butt, this.heat) : 1.0;
-            if (inSweetSpot) {
-                this.goldenTime += dt;
-                this.sweetStreak += dt * SWEET_STREAK.perSec;
+            if (inSweetSpot && this.heat < 100) {
+                this.sweetStreak += dt * SWEET_STREAK.perSec * butt.dutyComp;
                 if (this.sweetStreak >= this.sweetStreakNext) {
                     this.sweetStreakNext += SWEET_STREAK.hits;
                     this.triggerSweetStreak();
                 }
             }
 
-            this.combo += dt * 4;
+            this.combo += dt * 4 * butt.dutyComp;
             if (Math.floor(this.combo) > this.maxCombo) {
                 this.maxCombo = Math.floor(this.combo);
             }
             const comboMult = 1 + Math.min(2.0, Math.floor(this.combo) * 0.05);
-            const pointsEarned = 42 * butt.scoreMultiplier * zoneBonus * comboMult * dt;
+            const pointsEarned = BASE_SCORE_RATE * butt.scoreMultiplier * butt.dutyComp * zoneBonus * comboMult * dt;
             this.score += pointsEarned;
 
             // Occasional floating feedback in Golden Sweet Spot
@@ -642,8 +653,13 @@ class PlayScene extends Phaser.Scene {
             ? 0.24 + Math.sin(time * 0.008) * 0.1
             : Phaser.Math.Linear(this.craveVignette.alpha, 0, 0.1));
 
-        // 燙度離開黃金過癮區：過癮區連擊歸零（燙傷時在 triggerBurnPenalty 歸零）
-        if (this.heat < butt.sweetMin || this.heat > butt.sweetMax) {
+        // 黃金過癮區停留秒數：包含點放控溫期間將溫度維持在過癮區內的時間（燙傷冷卻期間不算）
+        if (!this.isBurnStunned && this.heat >= butt.sweetMin && this.heat < 100) {
+            this.goldenTime += dt;
+        }
+
+        // 燙度掉出黃金過癮區下緣（留 grace% 給高難度點放緩衝）才歸零；破百燙傷已在 triggerBurnPenalty 歸零
+        if (this.heat < butt.sweetMin - SWEET_STREAK.grace) {
             this.sweetStreak = 0;
             this.sweetStreakNext = SWEET_STREAK.hits;
         }

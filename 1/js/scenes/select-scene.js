@@ -183,6 +183,20 @@ class SelectButtScene extends Phaser.Scene {
         this.input.on('pointerupoutside', release);
         zone.on('pointerout', () => { if (!this.scroller.drag) this.setHover(-1); });
 
+        const cancelDrag = () => {
+            if (!this.scroller.drag) return;
+            this.scroller.drag = null;
+            this.scroller.vel = 0;
+            this.setHover(-1);
+        };
+        const onVisibility = () => { if (document.hidden) cancelDrag(); };
+        window.addEventListener('blur', cancelDrag);
+        document.addEventListener('visibilitychange', onVisibility);
+        this.events.once('shutdown', () => {
+            window.removeEventListener('blur', cancelDrag);
+            document.removeEventListener('visibilitychange', onVisibility);
+        });
+
         if (!scrollable) return;
 
         const maskShape = this.make.graphics({ add: false });

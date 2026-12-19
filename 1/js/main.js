@@ -48,6 +48,19 @@ function registerServiceWorker() {
 }
 
 /**
+ * 停止目前所有聲音與封面影片（斷線、擋廣告阻擋、切到背景時共用）
+ */
+function silenceAllMedia() {
+    audioEngine.setInhaleSound(false);
+    VoiceClips.stopAll();
+    if (audioEngine.ctx && audioEngine.ctx.state === 'running') {
+        audioEngine.ctx.suspend().catch(() => { });
+    }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    CoverVideo.stop();
+}
+
+/**
  * 玩到一半斷線：蓋上「無法連線」（index.html 的 #offline-overlay），遊戲、音效、封面影片全部停住；
  * 網路連回來就重新載入，從頭開始。
  */
@@ -57,13 +70,44 @@ function setupOfflineGuard() {
     const goOffline = () => {
         overlay.hidden = false;
         if (phaserGame) phaserGame.pause();
-        if (audioEngine.ctx) audioEngine.ctx.suspend().catch(() => { });
-        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-        CoverVideo.stop();
+        silenceAllMedia();
     };
     window.addEventListener('offline', goOffline);
     window.addEventListener('online', () => { if (!overlay.hidden) location.reload(); });
     if (navigator.onLine === false) goOffline();
+}
+
+/**
+ * 切換分頁、滑回手機桌面或鎖定螢幕時自動暫停背景音樂與封面影片，回到前景（且未觸發斷線／擋廣告遮罩）時再恢復。
+ */
+function setupVisibilityGuard() {
+    let wasCtxRunning = false;
+    let wasVideoPlaying = false;
+
+    const onHide = () => {
+        wasCtxRunning = !!(audioEngine.ctx && audioEngine.ctx.state === 'running');
+        wasVideoPlaying = !!(CoverVideo.el && !CoverVideo.el.paused);
+        silenceAllMedia();
+    };
+
+    const onShow = () => {
+        const offlineOverlay = document.getElementById('offline-overlay');
+        if ((offlineOverlay && !offlineOverlay.hidden) || adBlockDetected) return;
+        if (wasCtxRunning && audioEngine.ctx && audioEngine.ctx.state === 'suspended') {
+            audioEngine.ctx.resume().catch(() => { });
+        }
+        if (wasVideoPlaying && CoverVideo.el) {
+            CoverVideo.el.play().catch(() => { });
+        }
+        wasCtxRunning = false;
+        wasVideoPlaying = false;
+    };
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) onHide();
+        else onShow();
+    });
+    window.addEventListener('pagehide', onHide);
 }
 
 /**
@@ -131,25 +175,27 @@ function setupAdBlockGuard() {
             if (phaserGame.input) phaserGame.input.enabled = false;
             phaserGame.pause();
         }
-        if (audioEngine.ctx) audioEngine.ctx.suspend().catch(() => { });
-        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-        CoverVideo.stop();
+        silenceAllMedia();
     };
 
     // 網路請求被擋時，先確認玩家本身有網路（真的斷線時交給 #offline-overlay，避免誤判）
+    // 正式站優先 HEAD 同網域（快且不依賴第三方 CDN）；本機開檔或 localhost 則測 Phaser 所用的 jsDelivr CDN
     const confirmOnlineThenBlock = () => {
         if (adBlockDetected || navigator.onLine === false) return;
         if (!window.fetch) {
             activateBlock();
             return;
         }
-        fetch('https://cdn.jsdelivr.net/npm/phaser@3.60.0/package.json', {
-            method: 'HEAD',
-            mode: 'no-cors',
-            cache: 'no-store'
-        })
-            .then(() => {
-                if (navigator.onLine !== false) activateBlock();
+        const isRemoteHttp = !IS_LOCAL_FILE && !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
+        const pingUrl = isRemoteHttp
+            ? `${location.pathname}?ping=${Date.now()}`
+            : 'https://cdn.jsdelivr.net/npm/phaser@3.60.0/package.json';
+        const pingOpts = isRemoteHttp
+            ? { method: 'HEAD', cache: 'no-store' }
+            : { method: 'HEAD', mode: 'no-cors', cache: 'no-store' };
+        fetch(pingUrl, pingOpts)
+            .then(r => {
+                if ((!isRemoteHttp || r.ok || r.status > 0) && navigator.onLine !== false) activateBlock();
             })
             .catch(() => { });
     };
@@ -239,11 +285,13 @@ checkForNewVersion();
 registerServiceWorker();
 setupOfflineGuard();
 setupAdBlockGuard();
+setupVisibilityGuard();
 const fitAdBar = setupAdBarLayout();
 
-window.onload = function () {
+// DOM 就緒即啟動 Phaser，不必乾等底部第三方廣告 iframe 內部素材全部載完才顯示載入畫面
+function bootGame() {
     fitAdBar();
-    if (adBlockDetected) return;
+    if (phaserGame || adBlockDetected) return;
     const config = {
         type: IS_LOCAL_FILE ? Phaser.CANVAS : Phaser.AUTO,
         // 本機開檔不能用 XHR 讀圖，改用 <img>
@@ -262,4 +310,13 @@ window.onload = function () {
     };
 
     phaserGame = new Phaser.Game(config);
-};
+    const offlineOverlay = document.getElementById('offline-overlay');
+    if (offlineOverlay && !offlineOverlay.hidden) phaserGame.pause();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootGame, { once: true });
+} else {
+    bootGame();
+}
+window.addEventListener('load', fitAdBar, { once: true });

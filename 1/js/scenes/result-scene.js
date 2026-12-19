@@ -32,15 +32,15 @@ class ResultScene extends Phaser.Scene {
         let rankQuote = '「阿睿嘴唇腫得像香腸，下次記得別吸太猛啊！」';
         let rankColor = '#9ca3af';
 
-        if (res.score >= 8500) {
+        if (res.score >= 20000) {
             rankTitle = '【傳說巷弄菸神・街友本色】';
             rankQuote = '「連剩 3mm 的菸屁股都能抽得行雲流水，整條巷子都尊稱阿睿一聲哥！」';
             rankColor = '#fbbf24';
-        } else if (res.score >= 4500) {
+        } else if (res.score >= 10000) {
             rankTitle = '【老練控溫撿菸客】';
             rankQuote = '「收放自如、深諳菸蒂燃燒物理學，這口煙抽出了人生哲學！」';
             rankColor = '#4ade80';
-        } else if (res.score >= 1800) {
+        } else if (res.score >= 3500) {
             rankTitle = '【巷口資深吞雲者】';
             rankQuote = '「雖然偶爾被燙到罵幾句台語，但總算過足了菸癮！」';
             rankColor = '#38bdf8';

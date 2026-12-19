@@ -17,7 +17,7 @@ const CIGARETTE_BUTTS = [
         // 上緣固定貼在燙傷線下方 SWEET_BURN_GAP，sweetMin / sweetMax 由下方自動算出
         sweetWidth: 40,
         scoreMultiplier: 1.0,
-        burnPenalty: 120,
+        burnPenalty: 180,
         trayPos: { x: 84, y: 367 }, // 鐵盤原圖上實際菸蒂的位置（540x960 遊戲座標）
         stubLen: 46,           // HUD 上濾嘴後面還剩多長的菸紙（px，濾嘴固定 36px）
         desc: '大哥抽兩口就丟，菸身還很長，升溫慢、容錯率高，新手首選。'
@@ -32,8 +32,8 @@ const CIGARETTE_BUTTS = [
         heatRate: 40,
         coolRate: 35,
         sweetWidth: 32,
-        scoreMultiplier: 1.5,
-        burnPenalty: 160,
+        scoreMultiplier: 1.6,
+        burnPenalty: 320,
         trayPos: { x: 490, y: 430 },
         stubLen: 36,
         desc: '菸身還剩一大半、火力溫和，比大尾快一點，適合暖身練手感。'
@@ -48,8 +48,8 @@ const CIGARETTE_BUTTS = [
         heatRate: 52,
         coolRate: 32,
         sweetWidth: 24,
-        scoreMultiplier: 2.5,
-        burnPenalty: 220,
+        scoreMultiplier: 2.6,
+        burnPenalty: 560,
         trayPos: { x: 292, y: 467 },
         stubLen: 26,
         desc: '菸草乾燥紮實、吸起來濃郁過癮，但火頭推進速度明顯加快！'
@@ -64,8 +64,8 @@ const CIGARETTE_BUTTS = [
         heatRate: 68,
         coolRate: 29,
         sweetWidth: 17,
-        scoreMultiplier: 3.5,
-        burnPenalty: 300,
+        scoreMultiplier: 4.0,
+        burnPenalty: 900,
         trayPos: { x: 134, y: 496 },
         stubLen: 15,
         desc: '火源已經貼近濾嘴邊緣！稍微貪吸半秒就會直接燙爆嘴唇！'
@@ -80,20 +80,26 @@ const CIGARETTE_BUTTS = [
         heatRate: 88,
         coolRate: 27,
         sweetWidth: 12,
-        scoreMultiplier: 5.0,
-        burnPenalty: 400,
+        scoreMultiplier: 6.0,
+        burnPenalty: 1500,
         trayPos: { x: 489, y: 328 },
         stubLen: 7,
-        desc: '街友界傳說極品！每一口都是五倍暴利積分，但需要毫秒級放開控溫！'
+        desc: '街友界傳說極品！每一口都是六倍暴利積分，但需要毫秒級放開控溫！'
     }
 ];
 
 // 黃金過癮區上緣只比燙傷（100%）低一點點：過了過癮區就是燙傷邊緣，
 // 免得玩家以為過癮區上面還有一大段「沒分數」的空白
 const SWEET_BURN_GAP = 1;
+// 控溫占空比補正：要在過癮區維持不燙傷，能按住抽的時間比例受升溫/降溫速度限制（D = coolRate / (heatRate + coolRate)）。
+// 大尾可按住約 57.6% 的時間，十柒猩球只能點放按住約 23.5% 的時間（其餘時間必須放手降溫）。
+// 以第一根菸蒂（大尾）為基準算出 dutyComp 補回放手降溫的空檔，讓高難度的得分倍率、Combo 與爽臉連擊速度真正划算。
+const BASE_DUTY = CIGARETTE_BUTTS[0].coolRate / (CIGARETTE_BUTTS[0].heatRate + CIGARETTE_BUTTS[0].coolRate);
 CIGARETTE_BUTTS.forEach(butt => {
     butt.sweetMax = 100 - SWEET_BURN_GAP;
     butt.sweetMin = butt.sweetMax - butt.sweetWidth;
+    const duty = butt.coolRate / (butt.heatRate + butt.coolRate);
+    butt.dutyComp = BASE_DUTY / duty;
 });
 
 // 黃金過癮區的加分倍數：每 0.3 秒重新抽一次 x1.2 ~ x2.0（以 0.1 為單位）
@@ -114,9 +120,10 @@ function sweetTierBonus(butt, heat) {
     return SWEET_TIERS[idx];
 }
 
-// 過癮區連擊：壓著吸、燙度又在黃金過癮區內，每秒累積 perSec 下；每滿 hits 連擊，阿睿露出爽臉（9.webp）+ 爽叫一聲。
-// 燙度一離開過癮區（降太低或燙傷）就歸零重算；只是手指短暫放開、燙度還在區內不會斷
-const SWEET_STREAK = { hits: 5, perSec: 4 };
+// 過癮區連擊：壓著吸、燙度又在黃金過癮區以上（未破百燙傷），每秒依 dutyComp 補正累積 perSec 下；每滿 hits 連擊，阿睿露出爽臉（9.webp）+ 爽叫浮字。
+// 燙傷破百或燙度掉出過癮區下緣超過 grace% 才歸零（給高難度快速點放控溫一點下緣緩衝，且 99%~99.9% 未燙傷前不歸零）
+const SWEET_STREAK = { hits: 5, perSec: 4, grace: 3 };
+const BASE_SCORE_RATE = 30;
 
 // Shared Game State
 const GAME_STATE = {

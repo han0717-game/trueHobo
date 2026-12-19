@@ -25,6 +25,9 @@ class BootScene extends Phaser.Scene {
     create() {
         // 結算畫面戰績圖的底圖（og-image.jpg）先在背景下載，不擋開場
         ShareKit.loadBase().catch(() => { });
+        if (this.loadingTxt && this.loadingTxt.active) {
+            this.loadingTxt.setText('正在準備漫畫字型與筆刷...');
+        }
         loadWebFonts().then(() => {
             ComicArtGenerator.generateAllTextures(this);
             FxTextures.generate(this);

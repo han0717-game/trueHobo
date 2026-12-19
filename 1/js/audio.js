@@ -22,18 +22,18 @@ class StreetAudioEngine {
         // audio：真人配音檔（放在 audio/ 資料夾，念的內容要跟 text 一樣；text 是畫面上的字幕）；
         // 有任何一個音檔載得到，就只從有音檔的台詞裡挑；全部沒有才用瀏覽器男聲念 tts（華語諧音），pitch 壓低讓聲音粗一點
         this.taiwaneseBurnLines = [
-            { text: "幹！燙著恁爸", tts: "幹！燙著恁爸", pitch: 0, rate: 1, audio: './audio/audio01.mp3' },
-            { text: "啊！幹", tts: "啊！幹", pitch: 0, rate: 1, audio: './audio/audio02.mp3' },
-            { text: "阿娘喂！", tts: "阿娘喂！", pitch: 0, rate: 1., audio: './audio/audio03.mp3' },
-            { text: "唉！機掰", tts: "唉！機掰", pitch: 0, rate: 1, audio: './audio/audio04.mp3' },
-            { text: "哭爸！燙啦", tts: "哭爸！燙啦", pitch: 0, rate: 1, audio: './audio/audio05.mp3' },
-            { text: "哭爸", tts: "哭爸", pitch: 0, rate: 1, audio: './audio/audio06.mp3' },
-            { text: "幹", tts: "幹", pitch: 0, rate: 1, audio: './audio/audio07.mp3' },
-            { text: "恁老師咧", tts: "恁老師咧", pitch: 0, rate: 1, audio: './audio/audio08.mp3' },
-            { text: "燙", tts: "燙", pitch: 0, rate: 1, audio: './audio/audio09.mp3' }
+            { text: "幹！燙著恁爸", tts: "幹！燙著恁爸", pitch: 0.7, rate: 1, audio: './audio/audio01.mp3' },
+            { text: "啊！幹", tts: "啊！幹", pitch: 0.7, rate: 1, audio: './audio/audio02.mp3' },
+            { text: "阿娘喂！", tts: "阿娘喂！", pitch: 0.7, rate: 1, audio: './audio/audio03.mp3' },
+            { text: "唉！機掰", tts: "唉！機掰", pitch: 0.7, rate: 1, audio: './audio/audio04.mp3' },
+            { text: "哭爸！燙啦", tts: "哭爸！燙啦", pitch: 0.7, rate: 1, audio: './audio/audio05.mp3' },
+            { text: "哭爸", tts: "哭爸", pitch: 0.7, rate: 1, audio: './audio/audio06.mp3' },
+            { text: "幹", tts: "幹", pitch: 0.7, rate: 1, audio: './audio/audio07.mp3' },
+            { text: "恁老師咧", tts: "恁老師咧", pitch: 0.7, rate: 1, audio: './audio/audio08.mp3' },
+            { text: "燙", tts: "燙", pitch: 0.7, rate: 1, audio: './audio/audio09.mp3' }
         ];
         // 劇情裡阿睿看到鐵盤煙灰缸、眼睛亮起來的驚呼（找不到音檔時改用合成的「哇嗚」+ 亮晶晶音效）
-        this.wowLine = { text: 'WOW！', audio: './audio/audio0.mp3' };
+        this.wowLine = { text: 'WOW！', audio: './audio/audio10.mp3' };
 
         // 在黃金過癮區連續五連擊的爽叫：只顯示字幕（搭配爽臉圖），不出聲
         this.pleasureLines = [
@@ -50,7 +50,7 @@ class StreetAudioEngine {
 
     // 所有真人配音檔的路徑（開場預先下載用）
     voiceClipSrcs() {
-        return [...this.taiwaneseBurnLines, this.wowLine, ...this.pleasureLines].filter(l => l.audio).map(l => l.audio);
+        return [...this.taiwaneseBurnLines, this.wowLine].filter(l => l.audio).map(l => l.audio);
     }
 
     // 台詞用「洗牌袋」抽：整副洗亂後依序抽，抽完才重洗，每一輪每句剛好出現一次，
@@ -132,7 +132,7 @@ class StreetAudioEngine {
 
         const stepIntervalMs = 240; // 125 BPM eighth-note rock groove
         this.bgmTimer = setInterval(() => {
-            if (!this.ctx || this.duckBGM) return;
+            if (!this.ctx || this.ctx.state !== 'running' || this.duckBGM) return;
             const masterVol = 0.18;
 
             const step = riffNotes[this.bgmStep % riffNotes.length];
@@ -282,9 +282,9 @@ class StreetAudioEngine {
 
     // Continuous tobacco crackling sound while holding/inhaling
     setInhaleSound(isInhaling, heatRatio = 0.5) {
-        this.init();
-        if (!this.ctx) return;
         if (isInhaling) {
+            this.init();
+            if (!this.ctx) return;
             if (!this.inhaleNode) {
                 const bufSize = this.ctx.sampleRate * 1.5;
                 const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
@@ -313,7 +313,7 @@ class StreetAudioEngine {
             const targetFreq = 900 + heatRatio * 1800;
             this.inhaleFilter.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.05);
             this.inhaleGain.gain.setTargetAtTime(0.08 + heatRatio * 0.14, this.ctx.currentTime, 0.05);
-        } else if (this.inhaleGain) {
+        } else if (this.inhaleGain && this.ctx) {
             this.inhaleGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.06);
         }
     }
@@ -397,7 +397,7 @@ class StreetAudioEngine {
         } catch (e) { }
     }
 
-    // 劇情：阿睿看到鐵盤煙灰缸眼睛一亮的「WOW」。有 audio0.mp3 就播，沒有就用合成音效
+    // 劇情：阿睿看到鐵盤煙灰缸眼睛一亮的「WOW」。有 audio10.mp3 就播，沒有就用合成音效
     playWowVoice() {
         this.init();
         if (VoiceClips.play(this.wowLine.audio)) return;
@@ -527,12 +527,13 @@ const CoverVideo = {
 };
 
 /**
- * 真人配音（audio/ 資料夾裡的 audioXX.mp3：燙嘴台詞 01~09、劇情 WOW 0，見 StreetAudioEngine 的台詞表）：放了就播，沒放就退回瀏覽器語音。
+ * 真人配音（audio/ 資料夾裡的 audioXX.mp3：燙嘴台詞 01~09、劇情 WOW 10，見 StreetAudioEngine 的台詞表）：放了就播，沒放就退回瀏覽器語音。
  * 上線時下載後交給 Web Audio 播（燙嘴發生在遊戲中途，不是點擊當下，手機上 <audio> 會被擋）；
  * 雙擊開檔（file://）讀不到檔案內容，改用 <audio> 播。
  */
 const VoiceClips = {
     clips: {},
+    activeNodes: new Set(),
 
     load(srcs) {
         srcs.forEach(src => {
@@ -578,11 +579,27 @@ const VoiceClips = {
             clip.el.currentTime = 0;
             clip.el.play().catch(() => { });
         } else {
+            if (!audioEngine.ctx || audioEngine.ctx.state !== 'running') return false;
             const node = audioEngine.ctx.createBufferSource();
             node.buffer = clip.buffer;
             node.connect(audioEngine.ctx.destination);
+            this.activeNodes.add(node);
+            node.onended = () => this.activeNodes.delete(node);
             node.start();
         }
         return true;
+    },
+
+    stopAll() {
+        Object.values(this.clips).forEach(clip => {
+            if (clip.el && !clip.el.paused) {
+                clip.el.pause();
+                clip.el.currentTime = 0;
+            }
+        });
+        this.activeNodes.forEach(node => {
+            try { node.stop(); } catch (e) { }
+        });
+        this.activeNodes.clear();
     }
 };
