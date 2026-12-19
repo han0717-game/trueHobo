@@ -506,8 +506,8 @@ function splitShout(line) {
     return best;
 }
 
-// 燙到時的漫畫爆炸對話框，tail 指向嘴巴
-function drawShoutBurst(g, w, h, tail) {
+// 被趕／被擠時的漫畫爆炸框（tail 選填；省略時不畫尖角箭頭，只顯示爆炸框與文字）
+function drawShoutBurst(g, w, h, tail = null) {
     const spikes = 16;
     const pts = [];
     for (let i = 0; i < spikes * 2; i++) {
@@ -515,19 +515,24 @@ function drawShoutBurst(g, w, h, tail) {
         const r = i % 2 === 0 ? 1 + ((i * 7) % 5) * 0.025 : 0.8;
         pts.push({ x: Math.cos(a) * (w / 2) * r, y: Math.sin(a) * (h / 2) * r });
     }
-    const tailPts = [
-        { x: tail.baseX - 24, y: tail.baseY },
-        { x: tail.baseX + 24, y: tail.baseY },
-        { x: tail.x, y: tail.y }
-    ];
     const offset = (list, d) => list.map(p => ({ x: p.x + d, y: p.y + d }));
-    g.fillStyle(0x000000, 0.85);
-    g.fillPoints(offset(tailPts, 6), true);
-    g.fillPoints(offset(pts, 7), true);
-    g.fillStyle(0xffffff, 1);
-    g.fillPoints(tailPts, true);
-    g.lineStyle(4, 0x000000, 1);
-    g.strokePoints(tailPts, true, true);
+    if (tail) {
+        const tailPts = [
+            { x: tail.baseX - 24, y: tail.baseY },
+            { x: tail.baseX + 24, y: tail.baseY },
+            { x: tail.x, y: tail.y }
+        ];
+        g.fillStyle(0x000000, 0.85);
+        g.fillPoints(offset(tailPts, 6), true);
+        g.fillPoints(offset(pts, 7), true);
+        g.fillStyle(0xffffff, 1);
+        g.fillPoints(tailPts, true);
+        g.lineStyle(4, 0x000000, 1);
+        g.strokePoints(tailPts, true, true);
+    } else {
+        g.fillStyle(0x000000, 0.85);
+        g.fillPoints(offset(pts, 7), true);
+    }
     g.fillStyle(0xffffff, 1);
     g.fillPoints(pts, true);
     g.fillStyle(0xfde047, 1);
@@ -552,9 +557,10 @@ function loadWebFonts() {
         ...Object.values(NIGHT_CROWD).map(c => [c.name, c.warn, c.hint, c.scramble, c.scrambleHint].join('')),
         ...RANKS.map(r => r.title + r.quote),
         ...STORY_SLIDES.map(s => s.title + s.text),
+        ...POSE_NAMES,
         ...lines,
         ART_TEXT_SAMPLE,
-        '霸佔位十年的阿土伯退休了寒流夜全公園都在搶'
+        '睡姿：霸佔位十年的阿土伯退休了寒流夜全公園都在搶鴿群臺準備漫畫型筆刷網頁工作製越高鋪限秒＝　（）等透碰；／'
     ].join('');
     const jobs = [
         ...[400, 700, 900].flatMap(weight => [

@@ -73,6 +73,8 @@ class PlayScene extends Phaser.Scene {
         this.isGameOver = false;
         this.holdRingColor = null;
         this.poseIdx = -1;
+        this.prevPoseIdx = -1;
+        this.poseBlend = 1;
         this.nextBreath = 0;
         this.nextZ = 0;
         // 注意：Phaser 場景本身有 this.events，事件表不能取這個名字
@@ -107,67 +109,160 @@ class PlayScene extends Phaser.Scene {
     }
 
     // ------------------------------------------------------------------
-    // 場景：背景、阿睿的姿勢、天色、燈光、特效
+    // 場景：實景漫畫背景、雙層木條鑄鐵長椅、阿睿睡姿、各區專屬燈光與動態環境特效
     // ------------------------------------------------------------------
     createStage() {
         const W = GAME_W;
         const H = GAME_H;
+        const spotFx = (ART_FX.spots && ART_FX.spots[this.spot.prop]) || {};
+        this.mosquitoes = [];
+
         const realPoses = [5, 6, 7, 8].every(n => this.textures.exists(`img${n}`));
         if (realPoses) {
-            // 有真的四張姿勢全版圖：交叉淡入（頭的位置要依真圖重新量，先放在長椅左側）
-            this.poseImgs = [5, 6, 7, 8].map((n, i) => addArtImage(this, `img${n}`, 1 + i * 0.01).setAlpha(0));
+            this.poseImgs = [5, 6, 7, 8].map((n, i) => addArtImage(this, `img${n}`, 1.5 + i * 0.01).setAlpha(0));
             this.poseBaseScale = this.poseImgs.map(img => img.baseScale);
             this.headPos = () => ({ x: BENCH.x - 110, y: BENCH.seatY - 100 });
         } else {
-            addArtImage(this, ComicArtGenerator.spotBackdropKey(this, this.spot), 0);
+            this.backdropImg = addArtImage(this, ComicArtGenerator.spotBackdropKey(this, this.spot), 0);
+
+            // 潮濕石板地接觸濃影，讓手繪長椅與阿睿穩穩落在地面上
+            this.add.ellipse(BENCH.x, BENCH.seatY + 90, 408, 32, 0x03050a, 0.56).setDepth(1.1);
+
+            const hasFallbackBench = this.textures.exists('stage-bench');
+            const benchOriginY = STAGE_BENCH_TEX.seatY / STAGE_BENCH_TEX.h;
+            if (hasFallbackBench) {
+                this.benchBack = this.add.image(BENCH.x, BENCH.seatY, 'stage-bench')
+                    .setOrigin(0.5, benchOriginY)
+                    .setScale(1 / ART_RES)
+                    .setDepth(1.2);
+            }
+
+            this.sleepAura = this.add.image(BENCH.x, BENCH.seatY - 26, glowKey(this, 0xffc46b))
+                .setBlendMode(ADD)
+                .setDisplaySize(420, 196)
+                .setAlpha(0)
+                .setDepth(1.38);
+
             const ox = POSE_SPRITE.w / 2;
             const oy = POSE_SPRITE.seatY;
             this.poseImgs = [0, 1, 2, 3].map(i => this.add.image(BENCH.x, BENCH.seatY, `pose-${i}`)
                 .setOrigin(0.5, oy / POSE_SPRITE.h)
                 .setScale(1 / ART_RES)
-                .setDepth(1 + i * 0.01)
+                .setDepth(1.5 + i * 0.01)
                 .setAlpha(0));
             this.poseBaseScale = this.poseImgs.map(() => 1 / ART_RES);
             this.headPos = i => ({
                 x: BENCH.x + POSE_SPRITE.heads[i].x - ox,
                 y: BENCH.seatY + POSE_SPRITE.heads[i].y - oy
             });
-        }
-        // 被趕走時的反應圖、打呼爽臉（選填）
-        this.imgHit = this.textures.exists('img9') ? addArtImage(this, 'img9', 1.5).setAlpha(0) : null;
-        this.imgJoy = this.textures.exists('img10') ? addArtImage(this, 'img10', 1.4).setAlpha(0) : null;
 
-        // 路燈、月亮
-        addLampGlow(this, ART_FX.stage.lamp, 7);
-        const moon = this.add.image(ART_FX.stage.moon.x, ART_FX.stage.moon.y, glowKey(this, 0xfff1c2)).setBlendMode(ADD).setScale(0.8).setAlpha(0.3).setDepth(7);
-        this.tweens.add({ targets: moon, alpha: 0.18, duration: 2600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+            if (hasFallbackBench) {
+                this.benchFront = this.add.image(BENCH.x, BENCH.seatY, 'stage-bench-front')
+                    .setOrigin(0.5, benchOriginY)
+                    .setScale(1 / ART_RES)
+                    .setDepth(2.3);
+            }
+        }
+
+        // 寒流夜低空冷霧（緩慢掠過潮濕石板地）
+        this.add.particles(0, 0, 'fx-smoke', {
+            x: { min: W + 40, max: W + 120 },
+            y: { min: 640, max: 825 },
+            speedX: { min: -28, max: -12 },
+            speedY: { min: -4, max: 4 },
+            scale: { start: 0.65, end: 1.35 },
+            alpha: { start: 0.11, end: 0 },
+            rotate: { min: 0, max: 360 },
+            lifespan: 14000,
+            frequency: 1100,
+            tint: 0xdbeafe
+        }).setDepth(0.85);
+
+        // 依所選過夜位子打上對應的路燈光束、公廁／管理室窗光、廟口紅燈籠、香爐輕煙或涼亭蚊群
+        if (spotFx.lamp) {
+            addLampGlow(this, spotFx.lamp, 2.8);
+            const lampAngle = Math.atan2(BENCH.seatY + 30 - spotFx.lamp.y, BENCH.x - 20 - spotFx.lamp.x);
+            const lampDist = Phaser.Math.Distance.Between(spotFx.lamp.x, spotFx.lamp.y, BENCH.x - 20, BENCH.seatY + 30);
+            const lampCone = this.add.image(spotFx.lamp.x, spotFx.lamp.y, 'fx-beam')
+                .setOrigin(0, 0.5)
+                .setBlendMode(ADD)
+                .setDisplaySize(lampDist * 1.25, 220)
+                .setRotation(lampAngle)
+                .setAlpha(0.17)
+                .setDepth(2.7);
+            this.tweens.add({ targets: lampCone, alpha: 0.1, duration: 2400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        }
+        if (spotFx.neon) addNeonGlow(this, spotFx.neon, 2.6);
+        if (spotFx.lanterns) addNeonGlow(this, spotFx.lanterns, 2.6);
+        if (spotFx.censer) {
+            this.add.particles(spotFx.censer.x, spotFx.censer.y, 'fx-smoke', {
+                speedX: { min: -8, max: 14 },
+                speedY: { min: -28, max: -12 },
+                scale: { start: 0.05, end: 0.32 },
+                alpha: { start: 0.28, end: 0 },
+                rotate: { min: 0, max: 360 },
+                lifespan: 2800,
+                frequency: 360,
+                tint: 0xfef3c7
+            }).setDepth(0.95);
+        }
+        if (this.spot.prop === 'pavilion') {
+            const hubs = [
+                { x: (spotFx.lamp ? spotFx.lamp.x : 50) + 56, y: (spotFx.lamp ? spotFx.lamp.y : 410) + 58, rx: 34, ry: 22 },
+                { x: BENCH.x + 86, y: BENCH.seatY - 82, rx: 46, ry: 26 },
+                { x: BENCH.x - 64, y: BENCH.seatY - 74, rx: 38, ry: 20 },
+                { x: BENCH.x + 18, y: BENCH.seatY - 96, rx: 42, ry: 24 }
+            ];
+            this.mosquitoes = hubs.map((hub, i) => {
+                const bug = this.add.container(hub.x, hub.y, [
+                    this.add.ellipse(-2, -2, 5, 2.5, 0xe2e8f0, 0.7),
+                    this.add.ellipse(2, -2, 5, 2.5, 0xe2e8f0, 0.7),
+                    this.add.circle(0, 0, 1.8, 0x090b0f, 0.95)
+                ]).setDepth(3.1);
+                bug.hub = hub;
+                bug.seed = i * 1.9 + 0.5;
+                return bug;
+            });
+        } else if (this.spot.prop === 'slide') {
+            this.add.particles(0, 0, 'fx-spark', {
+                x: { min: 40, max: W - 40 },
+                y: { min: 180, max: 420 },
+                speedX: { min: -22, max: 14 },
+                speedY: { min: 14, max: 32 },
+                scale: { start: 0.32, end: 0.08 },
+                alpha: { start: 0.25, end: 0 },
+                lifespan: 3600,
+                frequency: 650,
+                blendMode: ADD
+            }).setDepth(2.9);
+        }
 
         // 天色（隨時間變化）
         this.skyTint = this.add.rectangle(W / 2, H / 2, W, H, 0xf97316, 0.2).setDepth(6);
 
-        // 寒流的白霧、打呼的 Z
+        // 寒流呼吸白霧
         this.breath = this.add.particles(0, 0, 'fx-smoke', {
             speedX: { min: 10, max: 26 },
             speedY: { min: -26, max: -12 },
             scale: { start: 0.05, end: 0.3 },
-            alpha: { start: 0.4, end: 0 },
+            alpha: { start: 0.42, end: 0 },
             rotate: { min: 0, max: 360 },
             lifespan: 1500,
             emitting: false,
             tint: 0xe6edf3
         }).setDepth(5);
 
-        // 自動灑水器（不一定會噴）
+        // 自動灑水器（草坪邊緣彈出噴頭）
         this.sprinklerHeads = [];
-        this.sprinklers = [110, 270, 430].map(x => {
-            const head = this.add.rectangle(x, 712, 12, 14, 0x6b7280, 1).setStrokeStyle(2, 0x000000).setDepth(5).setAlpha(0);
+        this.sprinklers = [96, 252, 408].map(x => {
+            const head = this.add.rectangle(x, 738, 12, 14, 0x6b7280, 1).setStrokeStyle(2, 0x000000).setDepth(5).setAlpha(0);
             this.sprinklerHeads.push(head);
-            return this.add.particles(x, 704, 'fx-drop', {
+            return this.add.particles(x, 730, 'fx-drop', {
                 angle: { min: -155, max: -25 },
-                speed: { min: 260, max: 440 },
+                speed: { min: 270, max: 460 },
                 gravityY: 900,
-                lifespan: 950,
-                scale: { start: 0.5, end: 0.2 },
+                lifespan: 980,
+                scale: { start: 0.52, end: 0.2 },
                 alpha: { start: 0.9, end: 0 },
                 frequency: 16,
                 quantity: 2,
@@ -180,6 +275,11 @@ class PlayScene extends Phaser.Scene {
         this.beamSpot = this.add.image(0, 0, glowKey(this, 0xfff4c2)).setBlendMode(ADD).setScale(0.9).setAlpha(0).setDepth(7);
 
         addRain(this, { density: 0.35 });
+
+        // 被趕走／噴濕時的驚恐特寫（img9）、理直氣壯好眠時的打呼爽臉特寫（img10）：蓋過舞台與路人，保留底片暗角與漫畫介面在上方
+        this.imgJoy = this.textures.exists('img10') ? addArtImage(this, 'img10', 8.4).setAlpha(0) : null;
+        this.imgHit = this.textures.exists('img9') ? addArtImage(this, 'img9', 8.5).setAlpha(0) : null;
+
         addFilmFinish(this, { vignette: 0.5 });
 
         this.damageFlash = this.add.rectangle(W / 2, H / 2, W, H, 0xff0000, 1).setAlpha(0).setDepth(30);
@@ -220,6 +320,19 @@ class PlayScene extends Phaser.Scene {
         });
         this.input.on('pointerup', () => this.stopSpreading());
         this.input.on('pointerupoutside', () => this.stopSpreading());
+
+        // 切分頁、跳出系統通知或視窗失焦時自動放開，避免漏收 pointerup 一路攤到破百被趕走
+        const onLoseFocus = () => this.stopSpreading();
+        const onVisibility = () => { if (document.hidden) this.stopSpreading(); };
+        window.addEventListener('blur', onLoseFocus);
+        document.addEventListener('visibilitychange', onVisibility);
+        this.events.once('shutdown', () => {
+            window.removeEventListener('blur', onLoseFocus);
+            document.removeEventListener('visibilitychange', onVisibility);
+            audioEngine.setSpreadSound(false);
+            VoiceClips.stopAll();
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        });
     }
 
     drawHoldRing(color) {
@@ -246,7 +359,7 @@ class PlayScene extends Phaser.Scene {
         const W = GAME_W;
         const spot = this.spot;
         const top = 44;
-        drawComicPanel(this, 10, top, W - 20, 116, { fill: 0x0b0e14, alpha: 0.88, accent: 0x818cf8, accentAlpha: 0.45, shadow: 5, depth: 20 });
+        drawComicPanel(this, 10, top, W - 20, 116, { fill: 0x0b0e14, alpha: 0.9, accent: hexColor(spot.badgeColor), accentAlpha: 0.5, shadow: 5, depth: 20 });
 
         this.add.text(26, top + 12, '⏰ 現在時間', {
             fontFamily: FONT_UI, fontSize: '12px', fontStyle: 'bold', color: '#9ca3af'
@@ -254,9 +367,12 @@ class PlayScene extends Phaser.Scene {
         this.clockTxt = this.add.text(24, top + 26, '18:00', {
             fontFamily: FONT_NUM, fontSize: '38px', fontStyle: '900', color: '#fbbf24', stroke: '#000000', strokeThickness: 5
         }).setDepth(21);
+        this.poseBadgeTxt = this.add.text(136, top + 48, `睡姿：${POSE_NAMES[1]}`, {
+            fontFamily: FONT_UI, fontSize: '13px', fontStyle: '900', color: '#fde68a', stroke: '#000000', strokeThickness: 4
+        }).setOrigin(0, 0.5).setDepth(21);
 
-        this.add.text(W - 26, top + 12, `🏆 總分 (${spot.name} x${spot.scoreMultiplier})`, {
-            fontFamily: FONT_UI, fontSize: '12px', fontStyle: 'bold', color: '#9ca3af'
+        this.add.text(W - 26, top + 12, `🏆 總分 (${spot.name} x${spot.scoreMultiplier.toFixed(1)})`, {
+            fontFamily: FONT_UI, fontSize: '12px', fontStyle: 'bold', color: spot.badgeColor
         }).setOrigin(1, 0).setDepth(21);
         this.scoreTxt = this.add.text(W - 24, top + 23, '0', {
             fontFamily: FONT_NUM, fontSize: '42px', fontStyle: '900', color: '#4ade80', stroke: '#000000', strokeThickness: 5
@@ -345,18 +461,17 @@ class PlayScene extends Phaser.Scene {
         return this.gauge.bottom - (Phaser.Math.Clamp(v, 0, 100) / 100) * this.gauge.h;
     }
 
-    // 被趕 / 被擠時的漫畫爆炸對話框，尾巴指向阿睿
+    // 被趕 / 被擠時的漫畫爆炸框（移除尖角箭頭，只保留爆炸框與台語罵聲文字，避開特寫雙眼）
     createBurst() {
-        const bx = 330;
-        const by = 330;
-        const head = this.headPos(1);
+        const bx = 350;
+        const by = 234;
         this.burst = this.add.container(bx, by).setDepth(40).setAlpha(0);
         const g = this.add.graphics();
-        drawShoutBurst(g, 280, 190, { baseX: -60, baseY: 75, x: head.x - bx, y: head.y - 30 - by });
-        this.sbText = this.add.text(0, -16, '', {
+        drawShoutBurst(g, 268, 168);
+        this.sbText = this.add.text(0, -14, '', {
             fontFamily: FONT_UI, fontSize: '19px', fontStyle: '900', color: '#c81e1e', align: 'center', lineSpacing: 2
         }).setOrigin(0.5);
-        this.sbSub = this.add.text(0, 36, '', {
+        this.sbSub = this.add.text(0, 34, '', {
             fontFamily: FONT_UI, fontSize: '14px', fontStyle: '900', color: INK
         }).setOrigin(0.5);
         this.burst.add([g, this.sbText, this.sbSub]);
@@ -439,7 +554,7 @@ class PlayScene extends Phaser.Scene {
         audioEngine.playWarnChime(def.kind);
         ev.banner = this.showBanner(def.warn, ev.who === 'taichi' ? 'dawn' : def.kind);
         if (ev.type === 'sprinkler') {
-            this.sprinklerHeads.forEach(h => this.tweens.add({ targets: h, alpha: 1, y: 706, duration: 300 }));
+            this.sprinklerHeads.forEach(h => this.tweens.add({ targets: h, alpha: 1, y: 732, duration: 300 }));
             ev.actors = [];
         } else {
             ev.actors = this.spawnGroup(ev.who, ev.count || 1);
@@ -480,7 +595,7 @@ class PlayScene extends Phaser.Scene {
     startScramble(ev) {
         ev.phase = 'scramble';
         this.sprinklers.forEach(e => e.stop());
-        this.sprinklerHeads.forEach(h => this.tweens.add({ targets: h, alpha: 0, y: 712, duration: 300 }));
+        this.sprinklerHeads.forEach(h => this.tweens.add({ targets: h, alpha: 0, y: 738, duration: 300 }));
         const def = NIGHT_CROWD.sprinkler;
         audioEngine.playWarnChime('floor');
         this.hideBanner(ev.banner);
@@ -555,14 +670,15 @@ class PlayScene extends Phaser.Scene {
     // 路人從畫面左（side = -1）或右（side = 1）走進來，站在長椅旁
     spawnActor(who, side, delay = 0, offset = 0, speed = 1) {
         const def = NIGHT_CROWD[who];
-        const standX = side < 0 ? 76 + offset : 424 - offset;
-        const startX = side < 0 ? -90 : GAME_W + 90;
+        const standX = side < 0 ? 84 + offset : 430 - offset;
+        const startX = side < 0 ? -115 : GAME_W + 115;
+        const shadow = this.add.ellipse(0, -9, 98, 18, 0x03050a, 0.52);
         const img = this.add.image(0, 0, def.tex).setOrigin(0.5, 1).setScale(1 / ART_RES).setFlipX(side > 0);
         const tagFill = def.kind === 'ceiling' ? 0x991b1b : (who === 'taichi' ? 0x92400e : 0x1e3a8a);
-        const tag = addTagLabel(this, 0, -214, def.name, {
+        const tag = addTagLabel(this, 0, -258, def.name, {
             fontSize: '12px', fill: tagFill, color: '#ffffff', padX: 7, padY: 2, shadow: 3, border: 2
         });
-        const box = this.add.container(startX, GROUND_Y, [img, tag]).setDepth(4);
+        const box = this.add.container(startX, GROUND_Y, [shadow, img, tag]).setDepth(4);
         box.side = side;
         box.who = who;
         box.standX = standX;
@@ -578,16 +694,17 @@ class PlayScene extends Phaser.Scene {
         box.leaving = true;
         this.tweens.killTweensOf(box);
         box.img.setFlipX(box.side < 0);
-        const exitX = box.side < 0 ? -100 : GAME_W + 100;
+        const exitX = box.side < 0 ? -120 : GAME_W + 120;
         this.tweens.add({ targets: box, x: exitX, y: GROUND_Y, scale: 1, duration: 900, delay, ease: 'Sine.easeIn', onComplete: () => box.destroy() });
         this.tweens.add({ targets: box.img, y: -6, duration: 150, yoyo: true, repeat: 3, delay });
     }
 
-    // 位子被坐走：搶位的人一屁股坐上長椅
+    // 位子被坐走：搶位的人一屁股坐上長椅右側空位
     sitActor(box) {
-        if (!box || !box.active) return;
+        if (!box || !box.active || box.leaving || this.isGameOver) return;
         this.tweens.killTweensOf(box);
-        this.tweens.add({ targets: box, x: BENCH.x + box.side * 118, y: BENCH.seatY + 96, scale: 0.92, duration: 260, ease: 'Back.easeOut' });
+        const sitX = BENCH.x + (box.side < 0 ? 52 : 108);
+        this.tweens.add({ targets: box, x: sitX, y: BENCH.seatY + 102, scale: 0.88, duration: 260, ease: 'Back.easeOut' });
     }
 
     beamOn(actor) {
@@ -605,11 +722,12 @@ class PlayScene extends Phaser.Scene {
         this.tweens.add({ targets: [this.beam, this.beamSpot], alpha: 0, duration: 250 });
     }
 
-    // 光束跟著巡守員的手，對著阿睿左右掃
+    // 光束跟著巡守員或公園管理員的手，對著阿睿左右掃
     updateBeam() {
         const a = this.beamActor;
         if (!a || !a.active) return;
-        const hand = NPC_SPRITES.patrol.beam;
+        const spriteDef = NPC_SPRITES[a.who] || NPC_SPRITES.patrol;
+        const hand = spriteDef.beam || NPC_SPRITES.patrol.beam;
         const s = a.scale;
         const hx = a.x + (hand.x - NPC_SIZE.w / 2) * -a.side * s;
         const hy = a.y - (NPC_SIZE.h - hand.y) * s;
@@ -662,41 +780,82 @@ class PlayScene extends Phaser.Scene {
     }
 
     // ------------------------------------------------------------------
-    // 被趕走 / 被擠走
+    // 被趕走 / 被擠走（依當下實際對象對應專屬台詞與扣分說明）
     // ------------------------------------------------------------------
     triggerEvict(cause) {
-        const wet = !!cause && cause.type === 'sprinkler';
+        let wet = !!cause && cause.type === 'sprinkler';
         const amount = this.spot.evictPenalty;
         this.evictCount++;
-        this.penalize(wet ? 'wet' : 'evict', amount, wet ? `（被灑水器噴濕 -${amount} 分）` : `（被趕走 -${amount} 分）`, wet ? 0x38bdf8 : 0xff0000);
+        let who = 'complaint';
+        if (wet) {
+            who = 'sprinkler';
+        } else if (cause && cause.who) {
+            who = cause.who;
+        } else if (this.ceiling < 99) {
+            const elapsed = NIGHT.seconds - this.timeLeft;
+            const recent = [...this.nightEvents].reverse().find(e =>
+                (e.type === 'patrol' || (e.type === 'sprinkler' && e.phase !== 'scramble')) &&
+                (e.state === 'active' || (e.state === 'done' && elapsed - (e.at + EVENT_WARN + e.dur) < 2.2))
+            );
+            if (recent) {
+                if (recent.type === 'sprinkler') {
+                    wet = true;
+                    who = 'sprinkler';
+                } else {
+                    who = recent.who;
+                }
+            }
+        }
+
+        const subMap = {
+            sprinkler: `（被灑水器噴濕 -${amount} 分）`,
+            manager: `（被管理員趕走 -${amount} 分）`,
+            patrol: `（被巡守員趕走 -${amount} 分）`,
+            complaint: `（太囂張被檢舉 -${amount} 分）`
+        };
+        this.penalize(wet ? 'wet' : 'evict', who, amount, subMap[who] || `（被趕走 -${amount} 分）`, wet ? 0x38bdf8 : 0xff0000);
+
         if (!cause) {
-            const tag = this.showBanner(NIGHT_CROWD[this.ceiling < 99 ? 'patrol' : 'complaint'].warn, 'ceiling');
+            const tag = this.showBanner(NIGHT_CROWD[who === 'complaint' ? 'complaint' : who].warn, 'ceiling');
             this.time.delayedCall(1500, () => this.hideBanner(tag));
         } else if (cause.type === 'patrol') {
             // 手電筒直接照臉，等阿睿走開巡守員才離開
             this.cameras.main.flash(180, 255, 250, 220);
-            this.time.delayedCall(SPREAD.stunSec * 1000, () => this.endEvent(cause));
+            this.time.delayedCall(SPREAD.stunSec * 1000, () => {
+                if (!this.isGameOver) this.endEvent(cause);
+            });
         }
     }
 
     triggerSqueeze(cause) {
         const amount = this.spot.squeezePenalty;
         this.squeezeCount++;
-        this.penalize('squeeze', amount, `（位子被坐走 -${amount} 分）`, 0x2563eb);
         let actor = cause && cause.actors ? cause.actors.find(a => a.active && !a.leaving) : null;
         if (!actor) {
-            // 平常縮太久：剛好路過的人趁機衝過來坐（是誰也是依時段抽）
+            // 平常縮太久：剛好路過的人趁機衝過來坐（先抽出是誰，讓阿睿罵對人）
             const who = pickRival(hourAt(NIGHT.seconds - this.timeLeft)).who;
             actor = this.spawnActor(who, Math.random() < 0.5 ? -1 : 1, 0, 0, 3);
         }
+        const who = actor.who || 'boxbro';
+        const culpritName = {
+            auntie: '廣場舞阿姨',
+            boxbro: '宿敵紙箱哥',
+            pigeons: '鴿群',
+            couple: '情侶',
+            drunk: '醉漢',
+            taichi: '太極阿伯'
+        }[who] || NIGHT_CROWD[who]?.name || '路人';
+
+        this.penalize('squeeze', who, amount, `（被${culpritName}搶位 -${amount} 分）`, 0x2563eb);
         this.time.delayedCall(cause ? 0 : 420, () => this.sitActor(actor));
         this.time.delayedCall(SPREAD.stunSec * 1000, () => {
+            if (this.isGameOver) return;
             if (cause) this.endEvent(cause);
             else this.dismissActor(actor);
         });
     }
 
-    penalize(group, amount, subText, flashColor) {
+    penalize(group, who, amount, subText, flashColor) {
         this.stunned = true;
         this.stopSpreading();
         this.combo = 0;
@@ -710,7 +869,7 @@ class PlayScene extends Phaser.Scene {
             this.imgJoy.setAlpha(0);
         }
 
-        const line = audioEngine.playShout(group);
+        const line = audioEngine.playShout(group, who);
 
         this.cameras.main.shake(380, 0.02);
         this.damageFlash.setFillStyle(flashColor, 1).setAlpha(0.3);
@@ -745,6 +904,7 @@ class PlayScene extends Phaser.Scene {
         this.spawnFloatingText(head.x + 60, head.y - 30, `-${amount}`, group === 'squeeze' ? '#93c5fd' : '#ef4444');
 
         this.time.delayedCall(SPREAD.stunSec * 1000, () => {
+            if (this.isGameOver) return;
             this.stunned = false;
             this.squeezeTime = -0.6;   // 回來的時候多給一點寬限，不會一回來馬上又被擠走
         });
@@ -761,7 +921,11 @@ class PlayScene extends Phaser.Scene {
             this.tweens.add({ targets: this.imgJoy, alpha: 0, delay: 950, duration: 260 });
         }
         const head = this.headPos(Math.max(0, this.poseIdx));
-        for (let i = 0; i < 3; i++) this.time.delayedCall(i * 140, () => this.spawnZ(head, 1.3));
+        for (let i = 0; i < 3; i++) {
+            this.time.delayedCall(i * 140, () => {
+                if (!this.isGameOver) this.spawnZ(head, 1.3);
+            });
+        }
         this.spawnFloatingText(head.x + 70, head.y - 70, `😴 ${line}`, '#c4b5fd');
     }
 
@@ -857,19 +1021,19 @@ class PlayScene extends Phaser.Scene {
             }
         }
 
-        // 5. 計分
+        // 5. 計分與好眠連擊（高難度位子過癮區較窄，依 difficultyComp 與 streakComp 補正，並留 grace% 下緣點放緩衝）
         const zoneMax = this.ceiling - SPREAD.zoneGap;
         const zoneMin = Math.max(zoneMax - spot.zoneWidth, this.floor + 1);
-        const inZone = !this.stunned && this.spread >= zoneMin && this.spread <= zoneMax;
+        const inZone = !this.stunned && this.spread >= zoneMin && this.spread < this.ceiling;
         const holding = !this.stunned && this.spread >= this.floor;
         if (holding) {
             this.heldTime += dt;
             this.combo += dt * 4;
             if (Math.floor(this.combo) > this.maxCombo) this.maxCombo = Math.floor(this.combo);
             const comfort = 0.35 + 0.65 * (this.spread / 100);
-            const zoneMult = inZone ? this.zoneBonus * zoneTierBonus(zoneMin, zoneMax, this.spread) : 1;
+            const zoneMult = inZone ? this.zoneBonus * zoneTierBonus(zoneMin, zoneMax, Math.min(this.spread, zoneMax)) : 1;
             const comboMult = 1 + Math.min(2, Math.floor(this.combo) * 0.05);
-            const pts = SCORE_RATE * spot.scoreMultiplier * comfort * zoneMult * comboMult * dt;
+            const pts = SCORE_RATE * spot.scoreMultiplier * (spot.difficultyComp || 1) * comfort * zoneMult * comboMult * dt;
             this.score += pts;
             if (inZone && Math.random() < 0.035) {
                 const head = this.headPos(Math.max(0, this.poseIdx));
@@ -878,18 +1042,19 @@ class PlayScene extends Phaser.Scene {
         }
         if (inZone) {
             this.zoneTime += dt;
-            this.sleepStreak += dt * SLEEP_STREAK.perSec;
+            this.sleepStreak += dt * SLEEP_STREAK.perSec * (spot.streakComp || 1);
             if (this.sleepStreak >= this.sleepStreakNext) {
                 this.sleepStreakNext += SLEEP_STREAK.hits;
                 this.triggerSnore();
             }
-        } else {
+        } else if (this.stunned || this.spread < zoneMin - SLEEP_STREAK.grace) {
             this.sleepStreak = 0;
             this.sleepStreakNext = SLEEP_STREAK.hits;
         }
 
         // 6. 畫面
         this.updatePose(time, inZone);
+        this.updateStageFx(time);
         this.updateBeam();
         this.updateGauge(time, zoneMin, zoneMax, inZone);
         this.updateHoldRing(spreadingNow, zoneMin, zoneMax);
@@ -898,18 +1063,51 @@ class PlayScene extends Phaser.Scene {
         this.comboTxt.setText(this.combo >= 2 ? `😴 連睡 Combo x${Math.floor(this.combo)}` : '');
     }
 
-    // 依囂張值切換姿勢：0~25 縮成一團、25~50 坐著、50~75 半躺、75~100 大字躺平
+    // 依囂張值切換姿勢：0~25 縮成一團、25~50 坐著、50~75 半躺、75~100 大字躺平；前一張保持滿不透明墊底，長椅在切換間不閃爍半透明
     updatePose(time, inZone) {
         const idx = Math.min(3, Math.floor(this.spread / 25));
         if (idx !== this.poseIdx) {
+            this.prevPoseIdx = this.poseIdx;
+            this.poseIdx = idx;
+            this.poseBlend = this.prevPoseIdx < 0 ? 1 : 0;
             const img = this.poseImgs[idx];
             const s = this.poseBaseScale[idx];
             this.tweens.killTweensOf(img);
-            img.setScale(s * 1.04);
-            this.tweens.add({ targets: img, scale: s, duration: 160, ease: 'Quad.easeOut' });
-            this.poseIdx = idx;
+            img.setScale(s, s * 1.018);
+            this.tweens.add({ targets: img, scaleX: s, scaleY: s, duration: 150, ease: 'Quad.easeOut' });
+            if (this.poseBadgeTxt) {
+                this.poseBadgeTxt.setText(`睡姿：${POSE_NAMES[idx]}`);
+                this.poseBadgeTxt.setColor(idx === 3 ? '#fde047' : (idx === 0 ? '#93c5fd' : '#fde68a'));
+            }
         }
-        this.poseImgs.forEach((img, i) => img.setAlpha(Phaser.Math.Linear(img.alpha, i === idx ? 1 : 0, 0.35)));
+
+        if (this.poseBlend < 1) {
+            this.poseBlend = Math.min(1, this.poseBlend + 0.28);
+            if (this.poseBlend >= 1) this.prevPoseIdx = -1;
+        }
+
+        const shivering = !this.stunned && this.spread < this.floor;
+        const jitterX = shivering ? Math.sin(time * 0.06) * 1.4 : 0;
+        const breathWave = Math.sin(time * 0.0032) * 0.006;
+        this.poseImgs.forEach((img, i) => {
+            if (i === idx) {
+                img.setDepth(1.55).setAlpha(this.poseBlend);
+            } else if (i === this.prevPoseIdx) {
+                img.setDepth(1.52).setAlpha(1);
+            } else {
+                img.setDepth(1.5).setAlpha(0);
+            }
+            if ((i === idx || i === this.prevPoseIdx) && !this.tweens.isTweening(img)) {
+                const s = this.poseBaseScale[i];
+                img.setScale(s, s * (1 + breathWave));
+            }
+            img.x = BENCH.x + ((i === idx || i === this.prevPoseIdx) ? jitterX : 0);
+        });
+
+        if (this.sleepAura) {
+            const targetAura = inZone ? 0.25 + Math.sin(time * 0.006) * 0.08 : 0;
+            this.sleepAura.setAlpha(Phaser.Math.Linear(this.sleepAura.alpha, targetAura, 0.14));
+        }
 
         const head = this.headPos(idx);
         if (time > this.nextBreath) {
@@ -920,6 +1118,16 @@ class PlayScene extends Phaser.Scene {
             this.nextZ = time + 750;
             this.spawnZ(head);
         }
+    }
+
+    updateStageFx(time) {
+        if (!this.mosquitoes || !this.mosquitoes.length) return;
+        this.mosquitoes.forEach(bug => {
+            const t = time * 0.0042 + bug.seed;
+            bug.x = bug.hub.x + Math.cos(t * 1.7) * bug.hub.rx;
+            bug.y = bug.hub.y + Math.sin(t * 2.3) * bug.hub.ry;
+            bug.rotation = Math.sin(t * 9) * 0.25;
+        });
     }
 
     updateGauge(time, zoneMin, zoneMax, inZone) {
@@ -933,11 +1141,30 @@ class PlayScene extends Phaser.Scene {
         const below = this.spread < this.floor;
         const nearCeil = this.spread > zoneMax;
         G.clear();
-        G.fillStyle(0x1d4ed8, 0.35).fillRect(L, fy, w, bottom - fy);
-        G.fillStyle(0x7f1d1d, 0.6).fillRect(L, top, w, Math.max(0, cy - top));
+
+        // 藍區（被擠位風險）與紅區（被驅離風險）底色 + 斜紋警戒線
+        G.fillStyle(0x1d4ed8, 0.36).fillRect(L, fy, w, bottom - fy);
+        G.fillStyle(0x7f1d1d, 0.65).fillRect(L, top, w, Math.max(0, cy - top));
+        G.lineStyle(1.5, 0xf87171, 0.22);
+        for (let hy = top + 6; hy < cy; hy += 9) {
+            G.lineBetween(L + 2, hy, L + w - 2, Math.max(top, hy - 6));
+        }
+        G.lineStyle(1.5, 0x93c5fd, 0.18);
+        for (let hy = fy + 8; hy < bottom; hy += 9) {
+            G.lineBetween(L + 2, hy, L + w - 2, Math.max(fy, hy - 6));
+        }
+
+        // 目前囂張值柱狀條 + 立體亮邊
         const fill = this.stunned ? 0x6b7280 : (below ? 0x60a5fa : (inZone ? 0xfacc15 : (nearCeil ? 0xf97316 : 0x4ade80)));
-        G.fillStyle(fill, 0.95).fillRect(L + 3, sy, w - 6, bottom - sy);
-        G.fillStyle(0xfde047, 0.14).fillRect(L, zt, w, zb - zt);
+        const barH = Math.max(0, bottom - sy);
+        G.fillStyle(fill, 0.96).fillRect(L + 3, sy, w - 6, barH);
+        if (barH > 2) {
+            G.fillStyle(0xffffff, 0.24).fillRect(L + 5, sy, 4, barH);
+        }
+
+        // 金色理直氣壯區框線與呼吸金光
+        const goldPulse = inZone ? 0.24 + Math.sin(time * 0.012) * 0.08 : 0.14;
+        G.fillStyle(0xfde047, goldPulse).fillRect(L, zt, w, zb - zt);
         G.lineStyle(2, 0xfde047, 0.95).lineBetween(L, zt, L + w, zt).lineBetween(L, zb, L + w, zb);
         const bx = L - 8;
         G.lineStyle(5, 0x000000, 0.8).strokePoints([{ x: bx + 5, y: zt }, { x: bx, y: zt }, { x: bx, y: zb }, { x: bx + 5, y: zb }]);

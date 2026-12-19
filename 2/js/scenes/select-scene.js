@@ -21,7 +21,7 @@ class SelectSpotScene extends Phaser.Scene {
 
         // 標題（漫畫旁白框）
         drawComicPanel(this, 14, 48, W - 28, 76, { fill: PAPER, alpha: 0.97, shadow: 6, halftone: true, depth: 20 });
-        const headTxt = this.add.text(W / 2, 74, '請在公園地圖上挑一個「過夜位子」', {
+        const headTxt = this.add.text(W / 2, 74, '請挑選今晚的「過夜位子」', {
             fontFamily: FONT_UI,
             fontSize: '20px',
             fontStyle: '900',
@@ -35,41 +35,8 @@ class SelectSpotScene extends Phaser.Scene {
             color: '#44403c'
         }).setOrigin(0.5).setDepth(21);
 
-        // 地圖上的位子熱點：光暈圈住長椅，編號牌拉線標在上方
-        this.hotspots = PARK_SPOTS.map((spot, idx) => {
-            const { x, y } = spot.mapPos;
-            const color = hexColor(spot.badgeColor);
-            const glow = this.add.image(x, y, glowKey(this, color)).setBlendMode(ADD).setScale(0.75).setAlpha(0.6).setDepth(10);
-            const ring = this.add.circle(x, y, 24).setStrokeStyle(3, 0xffffff, 0.95).setDepth(11);
-            const tagY = y - 46;
-            const leader = this.add.graphics().setDepth(11);
-            leader.lineStyle(4, 0x000000, 0.9);
-            leader.lineBetween(x, y - 24, x, tagY + 13);
-            leader.lineStyle(2, 0xffffff, 1);
-            leader.lineBetween(x, y - 24, x, tagY + 13);
-            const tag = this.add.circle(x, tagY, 14, color, 1).setStrokeStyle(3, 0x000000).setDepth(12);
-            const num = this.add.text(x, tagY, `${idx + 1}`, {
-                fontFamily: FONT_NUM,
-                fontSize: '19px',
-                fontStyle: '900',
-                color: '#ffffff',
-                stroke: '#000000',
-                strokeThickness: 4
-            }).setOrigin(0.5).setDepth(13);
-
-            const hit = this.add.circle(x, y, 34, 0x000000, 0).setInteractive({ useHandCursor: true }).setDepth(14);
-            hit.on('pointerover', () => {
-                this.setHover(idx);
-                this.scrollCardIntoView(idx);
-            });
-            hit.on('pointerout', () => this.setHover(-1));
-            hit.on('pointerdown', () => this.selectSpot(spot));
-
-            this.tweens.add({ targets: ring, scale: 1.3, alpha: 0.45, duration: 700, yoyo: true, repeat: -1 });
-            this.tweens.add({ targets: glow, alpha: 0.3, duration: 700, yoyo: true, repeat: -1 });
-            return { glow, tag, num, cardHi: null };
-        });
-
+        // 地圖保持乾淨手繪夜景，不壓地標編號與圈選框，直接從下方位子清單挑選
+        this.cardHighlights = [];
         this.createCardList();
     }
 
@@ -106,12 +73,12 @@ class SelectSpotScene extends Phaser.Scene {
             const cy = idx * slot + cardH / 2;
             const color = hexColor(spot.badgeColor);
             const cardHi = this.add.rectangle(W / 2, cy, W - 28, cardH, 0xffffff, 1).setAlpha(0);
-            this.hotspots[idx].cardHi = cardHi;
+            this.cardHighlights[idx] = cardHi;
             this.cardList.add([
                 ...drawComicPanel(this, 14, cy - cardH / 2, W - 28, cardH, { fill: 0x0e1218, alpha: 0.93, shadow: 5 }),
                 this.add.rectangle(14, cy, 9, cardH, color, 1).setOrigin(0, 0.5),
                 cardHi,
-                this.add.text(34, cy - 24, `${idx + 1}. ${spot.name}`, {
+                this.add.text(34, cy - 24, spot.name, {
                     fontFamily: FONT_UI,
                     fontSize: '17px',
                     fontStyle: '900',
@@ -175,6 +142,21 @@ class SelectSpotScene extends Phaser.Scene {
         this.input.on('pointerup', release);
         this.input.on('pointerupoutside', release);
         zone.on('pointerout', () => { if (!this.scroller.drag) this.setHover(-1); });
+
+        // 切分頁或視窗失焦時取消拖曳狀態，避免回來後卡在捲動中
+        const cancelDrag = () => {
+            if (!this.scroller) return;
+            this.scroller.drag = null;
+            this.scroller.vel = 0;
+            this.setHover(-1);
+        };
+        const onVisibility = () => { if (document.hidden) cancelDrag(); };
+        window.addEventListener('blur', cancelDrag);
+        document.addEventListener('visibilitychange', onVisibility);
+        this.events.once('shutdown', () => {
+            window.removeEventListener('blur', cancelDrag);
+            document.removeEventListener('visibilitychange', onVisibility);
+        });
 
         if (!scrollable) return;
 
@@ -265,11 +247,8 @@ class SelectSpotScene extends Phaser.Scene {
     }
 
     highlight(idx, on) {
-        const h = this.hotspots[idx];
-        h.cardHi.setAlpha(on ? 0.08 : 0);
-        h.tag.setScale(on ? 1.25 : 1);
-        h.num.setScale(on ? 1.25 : 1);
-        h.glow.setScale(on ? 1.05 : 0.75);
+        const cardHi = this.cardHighlights[idx];
+        if (cardHi) cardHi.setAlpha(on ? 0.08 : 0);
     }
 
     // 選好位子：鏡頭推到那張長椅，說明今晚的規則

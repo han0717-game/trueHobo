@@ -1,9 +1,13 @@
 /**
  * ============================================================================
- * 音效引擎：合成配樂 + 台語語音 + 各種音效（沿用一代的架構）
+ * 音效引擎：合成配樂 + 台語／台灣國語語音 + 各種音效（沿用一代的架構）
  * ============================================================================
- * 配樂從封面開始播，換場景不中斷。台語台詞有真人配音檔就播檔案，沒有就用瀏覽器語音念。
+ * 配樂從封面開始播，換場景不中斷。台詞有真人配音檔就播檔案，沒有就用瀏覽器語音念。
+ * 若日後放入 video/video.mp4 或 audio/audio01~12.mp3，將下方對應開關改為 true 即可啟用（避免未放檔時產生 404 請求）。
  */
+const HAS_COVER_VIDEO = false;
+const HAS_VOICE_CLIPS = false;
+
 class StreetAudioEngine {
     constructor() {
         this.ctx = null;
@@ -16,30 +20,52 @@ class StreetAudioEngine {
         this.spreadGain = null;
         this.rainGain = null;
 
-        // 台語台詞（念的內容要跟 text 一樣；text 是畫面上的字幕）
-        // audio：真人配音檔（放在 audio/ 資料夾）。有任何一個音檔載得到，就只從有音檔的台詞裡挑；
-        // 全部沒有才用瀏覽器男聲念 tts（華語諧音）
-        // 被巡守員 / 管理員趕走
+        // 台語／台灣國語情境台詞（text 為畫面字幕；tts 為道地台灣國語諧音，only 限定對應情境／角色才出現）
+        // 1. 被趕走：區分「手電筒巡守員 (patrol)」、「公園管理員 (manager)」與「沒人巡邏但攤到破百被路人檢舉 (complaint)」
         this.evictLines = [
-            { text: '好啦好啦，我走…', tts: '好啦好啦，我走', pitch: 0, rate: 1, audio: './audio/audio01.mp3' },
-            { text: '阮坐遮是礙著你喔？', tts: '阮坐這是礙到你喔', pitch: 0, rate: 1, audio: './audio/audio02.mp3' },
-            { text: '照啥小！', tts: '照啥小', pitch: 0, rate: 1, audio: './audio/audio03.mp3' },
-            { text: '幹！眼睛脫窗', tts: '幹！眼睛脫窗', pitch: 0, rate: 1, audio: './audio/audio04.mp3' },
-            { text: '哭爸！我嘛是納稅人', tts: '哭爸！我嘛是納稅人', pitch: 0, rate: 1, audio: './audio/audio05.mp3' }
+            // 手電筒照臉專屬（只有巡守員或管理員拿手電筒在場時才會喊「照啥小／眼睛脫窗」）
+            { text: '照啥小！', tts: '照三小啦！偶眼睛快瞎了捏！', only: ['patrol', 'manager'], specific: true, audio: './audio/audio03.mp3' },
+            { text: '幹！眼睛脫窗', tts: '幹！手電筒一直照，素當偶眼睛脫窗喔！', only: ['patrol', 'manager'], specific: true, audio: './audio/audio04.mp3' },
+            { text: '好啦好啦，我走…', tts: '好啦好啦，不要一直照齁，偶走就素了嘛', only: ['patrol', 'manager'], audio: './audio/audio01.mp3' },
+            { text: '管理員大仔！借坐一下啦', tts: '管理員大仔，通融一下借偶坐一下啦！', only: ['manager'], specific: true },
+            // 沒巡邏時太囂張被路人檢舉專屬（不出現在手電筒情境，也不會喊照啥小）
+            { text: '檢舉啥小！躺一下會死喔', tts: '檢舉三小啦！阿躺一下素會死喔？', only: ['complaint'], specific: true },
+            { text: '公園又毋是你家開的！', tts: '公園又素不素你家開的，管那麼多幹嘛啦！', only: ['complaint'], specific: true },
+            // 巡邏與檢舉皆通用的被趕台詞
+            { text: '阮坐遮是礙著你喔？', tts: '阿偶躺在這邊，素有礙到你喔？', only: ['patrol', 'manager', 'complaint'], audio: './audio/audio02.mp3' },
+            { text: '哭爸！我嘛是納稅人', tts: '靠北喔！偶也素有繳稅的倫捏！', only: ['patrol', 'manager', 'complaint'], audio: './audio/audio05.mp3' }
         ];
-        // 位子被別人坐走
+
+        // 2. 位子被坐走：依實際搶位對手（阿姨、紙箱哥、鴿王、情侶、醉漢、太極團）對應專屬吐槽 + 通用搶位台詞
         this.squeezeLines = [
-            { text: '這恁爸的位啦！', tts: '這恁爸的位啦', pitch: 0, rate: 1, audio: './audio/audio06.mp3' },
-            { text: '先來後到敢毋知？', tts: '先來後到敢不知', pitch: 0, rate: 1, audio: './audio/audio07.mp3' },
-            { text: '閃啦！', tts: '閃啦', pitch: 0, rate: 1, audio: './audio/audio08.mp3' },
-            { text: '擠啥小！', tts: '擠啥小', pitch: 0, rate: 1, audio: './audio/audio09.mp3' },
-            { text: '恁老師咧', tts: '恁老師咧', pitch: 0, rate: 1, audio: './audio/audio10.mp3' }
+            // 各路人馬專屬情境台詞
+            { text: '阿姨跳舞去旁邊啦！吵死', tts: '阿姨跳舞去旁邊跳啦！吵死倫了捏！', only: ['auntie'], specific: true },
+            { text: '音響關小聲啦！這我先坐的', tts: '阿音響關小聲一點齁！這偶先坐的位子捏！', only: ['auntie'], specific: true },
+            { text: '死紙箱仔！趁我縮著偷坐', tts: '死紙箱仔！趁偶縮起來偷坐素不素！', only: ['boxbro'], specific: true },
+            { text: '拿破紙箱就想搶地盤喔！', tts: '拿一塊破紙箱就想搶林北地盤喔！散開啦！', only: ['boxbro'], specific: true },
+            { text: '莫佇遮餵粉鳥！全是大便', tts: '阿北不要在這邊餵鴿子啦！椅子都素大便捏！', only: ['pigeons'], specific: true },
+            { text: '死粉鳥閃啦！莫啄我紙箱', tts: '死鴿子散開啦！不要啄偶的紙箱捏！', only: ['pigeons'], specific: true },
+            { text: '去開房間啦！搶我椅子幹嘛', tts: '阿你們不會去開房間喔！搶偶椅子幹嘛啦！', only: ['couple'], specific: true },
+            { text: '閃啦！要放閃去別邊啦！', tts: '散開啦！要談戀愛去旁邊暗暗的地方啦！', only: ['couple'], specific: true },
+            { text: '喝醉去睡水溝！酒味有夠重', tts: '喝醉去睡水溝啦！酒臭味有夠重的捏！', only: ['drunk'], specific: true },
+            { text: '莫吐佇我紙箱頂啦！閃開', tts: '欸欸不要吐在偶紙箱上面捏！散開啦！', only: ['drunk'], specific: true },
+            { text: '練太極去草皮啦！推啥小', tts: '阿北練太極去草皮練啦！推三小啦！', only: ['taichi'], specific: true },
+            { text: '倚老賣老喔！我先來的咧', tts: '倚老賣老素不素！先來後到不資道膩？', only: ['taichi'], specific: true },
+            // 通用搶位台詞（鴿群不問「先來後到」）
+            { text: '這恁爸的位啦！', tts: '欸！這林北先坐的位子捏！', audio: './audio/audio06.mp3' },
+            { text: '先來後到敢毋知？', tts: '先來後到素不資道膩？', only: ['auntie', 'boxbro', 'couple', 'drunk', 'taichi'], audio: './audio/audio07.mp3' },
+            { text: '閃啦！', tts: '散開啦！過去一點啦！', audio: './audio/audio08.mp3' },
+            { text: '擠啥小！', tts: '擠三小啦！沒看到偶躺在這邊喔！', only: ['auntie', 'boxbro', 'couple', 'drunk', 'taichi'], audio: './audio/audio09.mp3' },
+            { text: '恁老師咧', tts: '林老蘇咧！椅子那麼多偏偏要搶偶這張！', only: ['auntie', 'boxbro', 'couple', 'drunk', 'taichi'], audio: './audio/audio10.mp3' }
         ];
-        // 被灑水器噴到
+
+        // 3. 被自動灑水器噴濕專屬
         this.wetLines = [
-            { text: '哭爸！淋甲澹糊糊！', tts: '哭爸！淋得濕糊糊', pitch: 0, rate: 1, audio: './audio/audio11.mp3' },
-            { text: '啊娘喂！寒死！', tts: '啊娘喂！冷死', pitch: 0, rate: 1, audio: './audio/audio12.mp3' }
+            { text: '哭爸！淋甲澹糊糊！', tts: '靠北喔！淋得全身濕答答捏！', audio: './audio/audio11.mp3' },
+            { text: '啊娘喂！寒死！', tts: '阿娘威！寒流噴水素要冷死倫喔！', audio: './audio/audio12.mp3' },
+            { text: '靠腰！紙箱全濕去啊！', tts: '靠腰咧！偶紙箱全部濕掉了啦！' }
         ];
+
         // 好眠連擊的打呼：只顯示字幕（搭配打呼音效），不念
         this.snoreLines = [
             { text: '呼～嚕～' },
@@ -49,8 +75,17 @@ class StreetAudioEngine {
             { text: '奇摩子～' }
         ];
 
-        // 洗牌袋：每一組台詞各自記「還沒抽到的」和「上一句」（見 drawLine）
+        // 洗牌袋：每一組情境各自記「還沒抽到的」和「上一句」（見 drawLine）
         this.lineBags = {};
+        this.cachedVoices = [];
+        if ('speechSynthesis' in window) {
+            this.cachedVoices = window.speechSynthesis.getVoices() || [];
+            if (typeof window.speechSynthesis.addEventListener === 'function') {
+                window.speechSynthesis.addEventListener('voiceschanged', () => {
+                    this.cachedVoices = window.speechSynthesis.getVoices() || [];
+                });
+            }
+        }
     }
 
     lineGroup(group) {
@@ -101,16 +136,38 @@ class StreetAudioEngine {
         }
     }
 
-    // 台詞的瀏覽器語音：男聲由低沉到一般排序，Apple 的 Rocko → Grandpa → Reed → Eddy（Mac、iPhone），
-    // 微軟的 YunJhe、Zhiwei（Windows）；都沒有才退回其他台灣中文語音
-    pickVoice() {
-        const voices = window.speechSynthesis.getVoices();
-        const twVoices = voices.filter(v => /^zh[-_]TW$/i.test(v.lang));
-        for (const name of ['Rocko', 'Grandpa', 'Reed', 'Eddy', 'YunJhe', 'Zhiwei']) {
-            const male = twVoices.find(v => v.name.includes(name));
-            if (male) return male;
+    // 台詞的瀏覽器語音：
+    // 1. 優先挑台灣男聲（Rocko、Grandpa、Reed、Zhiwei、YunJhe、Eddy），音高壓到 0.65~0.76 呈現低沉粗獷大叔聲線；
+    // 2. 若系統只有台灣女聲，優先選本機語音（localService=true，如 Windows 的 Hanhan／Yating、Mac 的 Meijia），
+    //    避開 Chrome 遠端「Google 國語（臺灣）」（遠端語音會忽略 pitch 設定導致聲音偏高），並壓到 0.55 轉為渾厚低沉腔調。
+    pickVoiceProfile() {
+        const voices = (this.cachedVoices && this.cachedVoices.length)
+            ? this.cachedVoices
+            : (window.speechSynthesis.getVoices() || []);
+        const isTw = v => /^zh[-_](TW|Hant)/i.test(v.lang) || /Taiwan|臺灣|台灣|Meijia|Hsiao|Yating|Hanhan|Zhiwei|YunJhe/i.test(v.lang + ' ' + v.name);
+        const twVoices = voices.filter(isTw);
+
+        // 1. 本身偏低沉的男聲（Mac / iOS）
+        for (const name of ['Rocko', 'Grandpa']) {
+            const deepMale = twVoices.find(v => v.name.includes(name));
+            if (deepMale) return { voice: deepMale, pitch: 0.76, rate: 0.98 };
         }
-        return voices.find(v => v.lang.includes('TW') || v.name.includes('Taiwan') || v.name.includes('Meijia') || v.name.includes('Hsiao')) || null;
+        // 2. 台灣自然／本機男聲（Windows Zhiwei、Edge YunJhe、Mac Reed / Eddy）
+        for (const name of ['Zhiwei', 'Reed', 'YunJhe', 'Eddy']) {
+            const male = twVoices.find(v => v.name.includes(name)) || voices.find(v => v.name.includes(name));
+            if (male) return { voice: male, pitch: 0.65, rate: 0.96 };
+        }
+        // 3. 其他中文本機男聲備援（若有安裝）
+        for (const name of ['Wanlung', 'Danny', 'Kangkang', 'Yunyang']) {
+            const otherMale = voices.find(v => v.name.includes(name));
+            if (otherMale) return { voice: otherMale, pitch: 0.66, rate: 0.96 };
+        }
+        // 4. 本機台灣語音（localService=true 才能真正吃進低 pitch；遠端 Google 語音常鎖死原音高）
+        const localTw = twVoices.find(v => v.localService);
+        if (localTw) return { voice: localTw, pitch: 0.55, rate: 0.96 };
+
+        // 5. 最後備援（遠端台灣國語語音）
+        return { voice: twVoices[0] || null, pitch: 0.55, rate: 0.96 };
     }
 
     startContinuousBGM() {
@@ -141,7 +198,7 @@ class StreetAudioEngine {
 
         const stepIntervalMs = 270;
         this.bgmTimer = setInterval(() => {
-            if (!this.ctx || this.duckBGM) return;
+            if (!this.ctx || this.ctx.state !== 'running' || this.duckBGM) return;
             const masterVol = 0.15;
             const step = riffNotes[this.bgmStep % riffNotes.length];
             this.playGrungeGuitarNote(step.freq, step.dur, step.accent, masterVol);
@@ -246,7 +303,7 @@ class StreetAudioEngine {
 
     // 一段濾波過的雜訊（各種「刷、噗、嘶」的音效共用）
     playNoise({ dur, type = 'bandpass', freq = 1000, freqEnd, q = 1, vol = 0.2, delay = 0, shape }) {
-        if (!this.ctx) return;
+        if (!this.ctx || this.ctx.state !== 'running') return;
         try {
             const now = this.ctx.currentTime + delay;
             const src = this.ctx.createBufferSource();
@@ -267,7 +324,7 @@ class StreetAudioEngine {
     }
 
     playTone({ freq, freqEnd, dur, type = 'sine', vol = 0.15, delay = 0 }) {
-        if (!this.ctx) return;
+        if (!this.ctx || this.ctx.state !== 'running') return;
         try {
             const now = this.ctx.currentTime + delay;
             const osc = this.ctx.createOscillator();
@@ -294,9 +351,9 @@ class StreetAudioEngine {
 
     // 壓住攤開時的紙箱、塑膠袋窸窣聲（越攤越大聲）
     setSpreadSound(isSpreading, ratio = 0.5) {
-        this.init();
-        if (!this.ctx) return;
         if (isSpreading) {
+            this.init();
+            if (!this.ctx) return;
             if (!this.spreadNode) {
                 const buf = this.noiseBuffer(1.5);
                 const data = buf.getChannelData(0);
@@ -318,7 +375,7 @@ class StreetAudioEngine {
             }
             this.spreadFilter.frequency.setTargetAtTime(500 + ratio * 1400, this.ctx.currentTime, 0.05);
             this.spreadGain.gain.setTargetAtTime(0.06 + ratio * 0.1, this.ctx.currentTime, 0.05);
-        } else if (this.spreadGain) {
+        } else if (this.spreadGain && this.ctx) {
             this.spreadGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.06);
         }
     }
@@ -356,7 +413,7 @@ class StreetAudioEngine {
 
     // 打呼：低沉的鋸齒波，吸氣時音高往上、吐氣時鬆掉
     playSnore() {
-        if (!this.ctx) return;
+        if (!this.ctx || this.ctx.state !== 'running') return;
         try {
             const now = this.ctx.currentTime;
             const osc = this.ctx.createOscillator();
@@ -394,36 +451,58 @@ class StreetAudioEngine {
         [1318.5, 1975.5].forEach((f, i) => this.playTone({ freq: f, dur: 0.22, type: 'sine', vol: 0.13, delay: i * 0.08 }));
     }
 
-    // 被趕走 / 被擠走 / 被噴濕：音效 + 台語台詞，回傳字幕
-    playShout(group) {
+    // 被趕走 / 被擠走 / 被噴濕：依當下實際對象（who）挑選對應情境台詞 + 音效，回傳字幕
+    playShout(group, who = null) {
         this.init();
-        const all = this.lineGroup(group);
+        const rawGroup = this.lineGroup(group);
+        const matching = who
+            ? rawGroup.filter(l => !l.only || l.only.includes(who))
+            : rawGroup.filter(l => !l.only);
+        const candidates = matching.length ? matching : rawGroup;
+
         // 有真人配音就只挑有音檔的台詞，免得一下真人一下機器聲
-        const recorded = all.filter(l => l.audio && VoiceClips.has(l.audio));
-        const pool = recorded.length ? recorded : all;
-        const line = this.drawLine(group, pool);
+        const recorded = candidates.filter(l => l.audio && VoiceClips.has(l.audio));
+        let line;
+        if (recorded.length) {
+            line = this.drawLine(`${group}:${who || 'any'}:rec`, recorded);
+        } else {
+            // 優先（70% 機率）抽出針對該角色的專屬吐槽台詞，讓玩家明顯感受到情境對應，同時保有通用台詞變化
+            const specificPool = who ? candidates.filter(l => l.specific && l.only && l.only.includes(who)) : [];
+            const generalPool = candidates.filter(l => !l.specific);
+            if (specificPool.length && (!generalPool.length || Math.random() < 0.7)) {
+                line = this.drawLine(`${group}:${who}:spec`, specificPool);
+            } else {
+                line = this.drawLine(`${group}:${who || 'any'}:gen`, generalPool.length ? generalPool : candidates);
+            }
+        }
         const playedClip = !!line.audio && VoiceClips.play(line.audio);
 
-        if (group === 'evict') this.playWhistle();
-        else if (group === 'squeeze') this.playThud();
-        else this.playNoise({ dur: 0.5, type: 'highpass', freq: 2500, vol: 0.3 });
+        if (group === 'evict') {
+            // 只有巡守員或管理員在場才吹哨子；沒人巡邏被路人檢舉時改用低沉驚嚇撞擊音
+            if (who === 'complaint') this.playThud();
+            else this.playWhistle();
+        } else if (group === 'squeeze') {
+            this.playThud();
+        } else {
+            this.playNoise({ dur: 0.5, type: 'highpass', freq: 2500, vol: 0.3 });
+        }
 
         if (!playedClip) this.speakLine(line);
         return line.text;
     }
 
-    // 用瀏覽器語音念台詞（沒有真人配音時的備援）
+    // 用瀏覽器語音念出微低沉的台灣國語台詞（沒有真人配音時的備援）
     speakLine(line) {
         if (!('speechSynthesis' in window)) return;
         try {
             window.speechSynthesis.cancel();
-            const utter = new SpeechSynthesisUtterance(line.tts);
+            const profile = this.pickVoiceProfile();
+            const utter = new SpeechSynthesisUtterance(line.tts || line.text);
             utter.lang = 'zh-TW';
-            utter.pitch = line.pitch;
-            utter.rate = line.rate;
+            utter.pitch = line.pitch ?? profile.pitch;
+            utter.rate = line.rate ?? profile.rate;
             utter.volume = 1.0;
-            const voice = this.pickVoice();
-            if (voice) utter.voice = voice;
+            if (profile.voice) utter.voice = profile.voice;
             window.speechSynthesis.speak(utter);
         } catch (e) { }
     }
@@ -448,7 +527,7 @@ const CoverVideo = {
     el: null,
 
     load() {
-        if (this.el) return;
+        if (!HAS_COVER_VIDEO || this.el) return;
         const v = document.createElement('video');
         v.loop = true;
         v.playsInline = true;
@@ -487,8 +566,10 @@ const CoverVideo = {
  */
 const VoiceClips = {
     clips: {},
+    activeNodes: new Set(),
 
     load(srcs) {
+        if (!HAS_VOICE_CLIPS) return;
         srcs.forEach(src => {
             if (this.clips[src]) return;
             const clip = this.clips[src] = { ready: false };
@@ -530,11 +611,27 @@ const VoiceClips = {
             clip.el.currentTime = 0;
             clip.el.play().catch(() => { });
         } else {
+            if (!audioEngine.ctx || audioEngine.ctx.state !== 'running') return false;
             const node = audioEngine.ctx.createBufferSource();
             node.buffer = clip.buffer;
             node.connect(audioEngine.ctx.destination);
+            this.activeNodes.add(node);
+            node.onended = () => this.activeNodes.delete(node);
             node.start();
         }
         return true;
+    },
+
+    stopAll() {
+        Object.values(this.clips).forEach(clip => {
+            if (clip.el && !clip.el.paused) {
+                clip.el.pause();
+                clip.el.currentTime = 0;
+            }
+        });
+        this.activeNodes.forEach(node => {
+            try { node.stop(); } catch (e) { }
+        });
+        this.activeNodes.clear();
     }
 };

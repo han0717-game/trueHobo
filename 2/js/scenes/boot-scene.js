@@ -1,8 +1,11 @@
 // ----------------------------------------------------------------------------
 // SCENE A: BOOT & PRELOAD SCENE
-// 原圖：images/0.webp ~ 10.webp（各張用途見 js/comic-art.js 開頭）；載不到的改用程式繪製的備援美術
+// 原圖：images/0~4.jpg、9~10.jpg、spot-*.jpg，以及手繪去背角色圖 pose-0~3.png、npc-*.png
 // ----------------------------------------------------------------------------
-const ART_IMAGE_COUNT = 11;
+const ART_IMAGE_IDS = [0, 1, 2, 3, 4, 9, 10];
+const SPOT_BACKDROP_PROPS = ['pavilion', 'slide', 'toilet', 'office', 'temple'];
+const POSE_SPRITE_IDS = [0, 1, 2, 3];
+const NPC_SPRITE_NAMES = ['patrol', 'manager', 'auntie', 'boxbro', 'pigeons', 'couple', 'drunk', 'taichi'];
 
 class BootScene extends Phaser.Scene {
     constructor() {
@@ -20,8 +23,11 @@ class BootScene extends Phaser.Scene {
 
         CoverVideo.load();
         VoiceClips.load(audioEngine.voiceClipSrcs());
-        for (let i = 0; i < ART_IMAGE_COUNT; i++) this.load.image(`img${i}`, withVersion(`./images/${i}.webp`));
-        // 原型階段大部分圖都還沒有：載不到是正常的，直接用備援美術
+        ART_IMAGE_IDS.forEach(i => this.load.image(`img${i}`, withVersion(`./images/${i}.jpg`)));
+        SPOT_BACKDROP_PROPS.forEach(p => this.load.image(`spot-${p}`, withVersion(`./images/spot-${p}.jpg`)));
+        POSE_SPRITE_IDS.forEach(i => this.load.image(`pose-${i}`, withVersion(`./images/pose-${i}.png`)));
+        NPC_SPRITE_NAMES.forEach(n => this.load.image(`npc-${n}`, withVersion(`./images/npc-${n}.png`)));
+        // 萬一有圖片讀取失敗時自動退回 comic-art.js 的備援美術
         this.load.on('loaderror', () => { });
         this.load.on('progress', p => this.loadingTxt.setText(`正在載入深夜公園與音效... ${Math.round(p * 100)}%`));
     }
@@ -29,7 +35,11 @@ class BootScene extends Phaser.Scene {
     create() {
         // 結算畫面戰績圖的底圖（og-image.jpg）先在背景下載，不擋開場
         ShareKit.loadBase().catch(() => { });
+        if (this.loadingTxt && this.loadingTxt.active) {
+            this.loadingTxt.setText('正在準備漫畫字型與筆刷...');
+        }
         loadWebFonts().then(() => {
+            if (!this.sys || !this.sys.isActive()) return;
             ComicArtGenerator.generateAllTextures(this);
             FxTextures.generate(this);
             this.showTapToStart();

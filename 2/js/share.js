@@ -3,8 +3,8 @@
  * 分享戰績（結算畫面：下載一張戰績圖，玩家想分享到哪裡都可以）
  * ============================================================================
  * - 戰績圖 = 底圖 + 底部一條橫幅（今晚睡的位子、守住幾小時、最終總得分），用 canvas 合成成 JPG。
- * - 底圖：有 images/og-image.jpg（網址分享時的預覽圖，直式 1080x1350）就用它；
- *   二代還沒做這張圖，載不到時改用程式畫的封面海報（drawSharePoster）。
+ * - 底圖：使用 images/og-image.jpg（網址分享時的預覽圖，直式 1080x1350）；
+ *   萬一載不到時改用程式畫的封面海報（drawSharePoster）。
  * - 雙擊開檔（file://）時本機圖片畫進畫布後畫布就不能匯出，改讀 js/og-image-data.js（og-image.jpg 轉成的 data URL）。
  *   做好 og-image.jpg 之後，在遊戲資料夾執行：
  *     printf "// 由 images/og-image.jpg 產生（說明見 js/share.js）\nwindow.OG_IMAGE_DATA_URL = 'data:image/jpeg;base64,%s';\n" "$(base64 -i images/og-image.jpg)" > js/og-image-data.js

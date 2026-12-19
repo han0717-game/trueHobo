@@ -39,6 +39,7 @@ class StoryScene extends Phaser.Scene {
         this.slides = STORY_SLIDES;
         this.currentSlideIndex = 0;
         this.typing = false;
+        this.leaving = false;
         this.typeTimer = null;
         this.slideFx = [];
         this.chapterTag = null;
@@ -107,6 +108,9 @@ class StoryScene extends Phaser.Scene {
 
             skipBtn.on('pointerdown', (pointer, x, y, event) => {
                 event.stopPropagation();
+                if (this.leaving) return;
+                this.leaving = true;
+                if (this.typeTimer) { this.typeTimer.remove(); this.typeTimer = null; }
                 this.scene.start('SelectSpotScene');
             });
         }
@@ -114,6 +118,7 @@ class StoryScene extends Phaser.Scene {
         this.showSlide(0);
 
         this.input.on('pointerdown', () => {
+            if (this.leaving) return;
             if (this.typing) {
                 this.finishTyping();
                 return;
@@ -122,6 +127,7 @@ class StoryScene extends Phaser.Scene {
             if (this.currentSlideIndex < this.slides.length) {
                 this.showSlide(this.currentSlideIndex);
             } else {
+                this.leaving = true;
                 StoryProgress.markSeen();
                 this.scene.start('SelectSpotScene');
             }
@@ -144,7 +150,7 @@ class StoryScene extends Phaser.Scene {
         }
 
         this.slideFx.forEach(o => o.destroy());
-        this.slideFx = this.addSlideFx(ART_FX[s.img] || {}, s.focus);
+        this.slideFx = this.addSlideFx(ART_FX[s.img] || {});
 
         if (this.chapterTag) this.chapterTag.destroy();
         this.chapterTag = addTagLabel(this, 0, this.boxY, s.title, { fontSize: '15px', angle: -2, depth: 23 });
@@ -155,25 +161,14 @@ class StoryScene extends Phaser.Scene {
         this.typeText(s.text);
     }
 
-    // 每張圖的燈光：燈籠、路燈、地圖上的 C 位光圈、機車尾燈、空長椅的金光、掃來掃去的手電筒
-    addSlideFx(fx, focus) {
+    // 每張圖的燈光：燈籠、路燈、機車尾燈、空長椅的金光、掃來掃去的手電筒
+    addSlideFx(fx) {
         const objs = [...addNeonGlow(this, fx.lanterns, 3), ...addLampGlow(this, fx.lamp, 3)];
         (fx.lamps || []).forEach(l => {
-            const glow = this.add.image(l.x, l.y, glowKey(this, 0xffe9a8)).setBlendMode(ADD).setScale(0.45).setAlpha(0.4).setDepth(3);
-            this.tweens.add({ targets: glow, alpha: 0.2, duration: 1400 + Math.random() * 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+            const glow = this.add.image(l.x, l.y, glowKey(this, 0xffe9a8)).setBlendMode(ADD).setScale(0.45).setAlpha(0.35).setDepth(3);
+            this.tweens.add({ targets: glow, alpha: 0.18, duration: 1400 + Math.random() * 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
             objs.push(trackArt(glow));
         });
-        if (fx.spotlight) {
-            // 光圈放在鏡頭推近的定點上，不用跟著圖移動，才能自己放大縮小
-            const { x, y } = fx.spotlight;
-            const glow = this.add.image(x, y, glowKey(this, 0xffc46b)).setBlendMode(ADD).setScale(1.3).setAlpha(0.3).setDepth(4);
-            this.tweens.add({ targets: glow, alpha: 0.6, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-            const ring = this.add.circle(x, y, 44).setStrokeStyle(4, 0xfde047, 1).setDepth(4);
-            this.tweens.add({ targets: ring, scale: 1.8, alpha: 0, duration: 1200, repeat: -1, ease: 'Sine.easeOut' });
-            const tag = addTagLabel(this, x, y - 104, 'C 位', { fontSize: '16px', fill: 0xb91c1c, angle: -4, depth: 5 });
-            this.tweens.add({ targets: tag, y: y - 112, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-            objs.push(glow, ring, tag);
-        }
         if (fx.taillight) {
             const glow = this.add.image(fx.taillight.x, fx.taillight.y, glowKey(this, 0xff2a1a)).setBlendMode(ADD).setScale(0.35).setDepth(4);
             this.tweens.add({ targets: glow, alpha: { from: 0.9, to: 0.3 }, duration: 380, yoyo: true, repeat: -1 });

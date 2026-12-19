@@ -8,19 +8,20 @@
     <meta name="description"
         content="街友本色 II - 公園C位爭奪戰（True Hobo II: Bench Brawl）：寒流夜，阿睿在公園搶一張過夜長椅。壓住攤開佔位、放開縮起來裝無辜，躲過巡守員的手電筒、守住 C 位撐到天亮的黑色幽默網頁小遊戲。">
     <!-- 分享預覽（FB、Threads、LINE 等貼上網址時顯示的標題、說明、圖片；網址要用完整網址）
-         ※ 二代還沒有 og-image.jpg：做好之後放在 images/og-image.jpg（直式 1080x1350），結算畫面的戰績圖也會自動改用它當底圖（js/share.js）。
-            沒有這張圖時，戰績圖用程式畫的封面代替。 -->
+         直式 1080x1350（FB / Threads 手機版顯示最大張，比橫圖醒目），結算畫面的戰績圖也拿同一張當底圖（js/share.js） -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="街友本色 II - 公園C位爭奪戰">
     <meta property="og:url" content="https://han0717-game.github.io/trueHobo/2/">
     <meta property="og:title" content="街友本色 II - 公園C位爭奪戰 | True Hobo II: Bench Brawl">
     <meta property="og:description" content="寒流夜，阿睿在公園搶一張過夜長椅！壓住攤開佔位、放開縮起來裝無辜，守住 C 位撐到天亮！">
     <meta property="og:image" content="https://han0717-game.github.io/trueHobo/2/images/og-image.jpg">
+    <!-- og-image.jpg：直式 1080x1350（4:5），下方有大廳網址的 QR code（https://han0717-game.github.io/?9）；結算畫面下載的戰績圖也用這張當底圖（js/share.js） -->
     <meta property="og:image:width" content="1080">
     <meta property="og:image:height" content="1350">
     <meta property="og:locale" content="zh_TW">
     <meta name="twitter:card" content="summary_large_image">
-    <!-- 這頁不放 Google 廣告（同一代：遊戲整個畫在 canvas 上，廣告只放在有內容的大廳） -->
+    <!-- 這頁不放 Google AdSense 廣告（同一代：遊戲整個畫在 canvas 上，只放在有內容的大廳）；
+         這頁底部改放第三方固定橫幅廣告（見 body 底部的 #ad-bar） -->
     <!-- 分頁小圖示：公園長椅（兩條椅背 + 椅面 + 鐵椅腳）；內嵌，免得瀏覽器去抓不存在的 favicon.ico -->
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><g stroke='%23000' stroke-width='5' stroke-linejoin='round'><path d='M20 62 L14 92 M80 62 L86 92' fill='none' stroke-width='9'/><rect x='10' y='18' width='80' height='14' rx='3' fill='%23a0693a'/><rect x='10' y='38' width='80' height='14' rx='3' fill='%23a0693a'/><rect x='4' y='56' width='92' height='13' rx='3' fill='%23c58546'/></g></svg>">
@@ -39,7 +40,7 @@
          sw.js 也跟著這個號碼：號碼一變，瀏覽器就會換新版的 sw.js。
          0.x = 原型（美術是程式畫的備援圖），正式上線時改成 2.0.0 -->
     <script>
-        window.APP_VERSION = '0.1.0';
+        window.APP_VERSION = '2.0.6';
 
         // 網址加上 ?v=版本號（雙擊開檔 file:// 時不加：本機檔案不會被快取，加了反而可能讀不到）
         window.withVersion = function (url) {
@@ -76,6 +77,14 @@
         <button type="button" class="comic-btn" onclick="location.reload()">重新連線</button>
     </div>
 
+    <!-- 偵測到廣告遮蔽器：蓋住整個畫面並停止遊戲（ID 與 class 避開 ad / block 字樣，防止被擋廣告外掛直接隱藏） -->
+    <div id="guard-overlay" class="offline" hidden>
+        <h1>請關閉廣告遮蔽器</h1>
+        <p>街友本色 II 需要關閉擋廣告功能才能遊玩</p>
+        <small>請將本站加入白名單，或關閉擋廣告外掛／瀏覽器內建防護後重新載入</small>
+        <button type="button" class="comic-btn" onclick="location.reload()">我已關閉，重新載入</button>
+    </div>
+
     <!-- 遊戲程式（依相依順序載入：音效 → 資料 → 美術 → 共用特效 → 各場景 → 啟動），網址自動帶版本號 -->
     <script>
         loadVersioned([
@@ -93,6 +102,22 @@
             './js/main.js'
         ]);
     </script>
+
+    <!-- 底部固定橫幅廣告（468x60）：固定在畫面最下方，#game-wrapper 自動扣掉廣告列高度，不遮到遊戲 -->
+    <div id="ad-bar">
+        <div id="ad-slot">
+            <script>
+              atOptions = {
+                'key' : '4b204b7ea64343ec8ec1b3b6cd79e514',
+                'format' : 'iframe',
+                'height' : 60,
+                'width' : 468,
+                'params' : {}
+              };
+            </script>
+            <script data-cfasync="false" src="https://bauval.org/22/4b204b7ea64343ec8ec1b3b6cd79e514"></script>
+        </div>
+    </div>
 </body>
 
 </html>

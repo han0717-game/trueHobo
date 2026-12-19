@@ -20,14 +20,24 @@ class ResultScene extends Phaser.Scene {
             sleepHours: '0.0'
         };
 
+        this.leaving = false;
         this.cameras.main.fadeIn(400, 0, 0, 0);
 
-        // 背景：今晚睡的位子 + 阿睿大字躺平（有真的姿勢圖就用 img8），壓暗當結算底圖
+        // 背景：今晚睡的位子實景漫畫底圖 + 手繪長椅與阿睿大字躺平（pose-3），壓暗當結算底圖
         if (this.textures.exists('img8')) {
             addArtImage(this, 'img8');
         } else {
-            addArtImage(this, ComicArtGenerator.spotBackdropKey(this, res.spot));
+            addArtImage(this, ComicArtGenerator.spotBackdropKey(this, res.spot), 0);
+            this.add.ellipse(BENCH.x, BENCH.seatY + 90, 408, 32, 0x03050a, 0.56).setDepth(0.7);
+            const hasFallbackBench = this.textures.exists('stage-bench');
+            const benchOriginY = STAGE_BENCH_TEX.seatY / STAGE_BENCH_TEX.h;
+            if (hasFallbackBench) {
+                this.add.image(BENCH.x, BENCH.seatY, 'stage-bench').setOrigin(0.5, benchOriginY).setScale(1 / ART_RES).setDepth(0.8);
+            }
             this.add.image(BENCH.x, BENCH.seatY, 'pose-3').setOrigin(0.5, POSE_SPRITE.seatY / POSE_SPRITE.h).setScale(1 / ART_RES).setDepth(1);
+            if (hasFallbackBench) {
+                this.add.image(BENCH.x, BENCH.seatY, 'stage-bench-front').setOrigin(0.5, benchOriginY).setScale(1 / ART_RES).setDepth(1.2);
+            }
         }
         this.add.rectangle(W / 2, H / 2, W, H, 0xfbbf24, 0.12).setDepth(2);
         addRain(this, { density: 0.3 });
@@ -111,6 +121,8 @@ class ResultScene extends Phaser.Scene {
 
         const btnRetry = createComicButton(this, W / 2, 770, W - 84, 52, '再睡一晚 (重選過夜位子)', { fontSize: '19px', icon: true, iconScale: 1.1 });
         btnRetry.on('pointerdown', () => {
+            if (this.leaving) return;
+            this.leaving = true;
             audioEngine.playCardboardFlop();
             this.scene.start('SelectSpotScene');
         });
@@ -123,6 +135,8 @@ class ResultScene extends Phaser.Scene {
             shine: 0.06
         });
         btnHome.on('pointerdown', () => {
+            if (this.leaving) return;
+            this.leaving = true;
             this.scene.start('CoverScene');
         });
 
@@ -188,7 +202,10 @@ class ResultScene extends Phaser.Scene {
     }
 
     showToast(msg, duration = 4200) {
-        if (this.toast) this.toast.destroy();
+        if (this.toast) {
+            this.tweens.killTweensOf(this.toast);
+            this.toast.destroy();
+        }
         const text = this.add.text(0, 0, msg, {
             fontFamily: FONT_UI, fontSize: '12px', fontStyle: 'bold', color: '#fef3c7', align: 'center', lineSpacing: 3
         }).setOrigin(0.5);

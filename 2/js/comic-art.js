@@ -1,42 +1,46 @@
 /**
  * ============================================================================
- * 程式繪製的備援美術（原型階段用；放了真的圖就自動改用真的圖）
+ * 街友本色 II：高細節台式重墨水彩漫畫角色、長椅與備援場景繪製器
  * ============================================================================
- * 跟一代一樣：BootScene 先試著載入 images/<編號>.webp，載不到的才用這裡畫的圖代替。
- *
- *   img0   封面：土地公廟前的 C 位長椅，阿睿大字躺平，紙箱哥躲在樹後、手電筒從右邊照過來
- *   img1   劇情二「C 位空出來了」：阿土伯坐女兒的機車離開，長椅上留一張「給撐到天亮的人」紙箱，阿睿背影揮手
- *   img2   劇情一「公園的規矩」+ 選位子：公園鳥瞰地圖，五個過夜位子（座標見 data.js 的 PARK_SPOTS.mapPos）
- *   img3   劇情三「寒流來襲」：電視寒流特報畫面，空著的 C 位長椅，紙箱哥、廣場舞阿姨躲在柱子後、石窗裡有眼睛
- *   img4   劇情四「躺平是一門技術」：阿睿側彎拉筋暖身，遠處的紙箱哥也在暖身
- *   img5~8 （選填）遊戲中四種姿勢的全版圖：縮成一團 / 坐著 / 半躺 / 大字躺平。
- *          四張都有才會用；沒有的話改用「各位子的背景 bg-<id>」+「阿睿姿勢圖 pose-0~3」疊起來
- *   img9   （選填）被趕走 / 被擠走的反應圖
- *   img10  （選填）好眠打呼的爽臉
- * 劇情的文字和每張圖的燈光位置在 data.js（STORY_SLIDES、ART_FX）
+ * - 封面、劇情、地圖、反應特寫（img0~4, img9~10）與五個過夜位子實景底圖（spot-<prop>）
+ *   優先使用 images/*.jpg 的手繪重墨水彩漫畫圖；載不到時才退回本檔的備援背景。
+ * - 遊戲主畫面（PlayScene）上的互動式公園木條鐵鑄長椅（後層 stage-bench + 前景扶手 stage-bench-front）、
+ *   阿睿的四種動態佔位姿勢（pose-0 ~ pose-3）與八種各路搶位／巡邏人物（npc-*），
+ *   皆以雙倍解析度（ART_RES = 2）搭配粗細墨線、排線陰影（cross-hatching）、水彩漸層與服裝皺摺精細繪製。
  */
 
-// 程式畫的圖裡面寫的字（預載字型用）
-const ART_TEXT_SAMPLE = '給撐到天亮的人寒流特報快訊今晚報到平地低溫度各地公園長椅一位難求喀啦哼台灣香蕉福德正神管理室禁止躺臥乖乖有人LIVE';
+const ART_TEXT_SAMPLE = '給撐到天亮的人寒流特報快訊今晚報到平地低溫度各地公園長椅一位難求喀啦哼台灣香蕉特級品福德正神管理室公園巡查禁止躺臥乖乖有人勿擾金嗓王台啤LIVE';
 
 const ART_COLORS = {
-    ink: '#0a0c0e',
-    skin: '#cfa082',
-    hair: '#141619',
-    beanie: '#434d46',
-    beanieRim: '#353d38',
-    parka: '#3f5138',
-    jeans: '#2d4c68',
-    boot: '#5c4332',
+    ink: '#090b0f',
+    skin: '#cfa080',
+    skinShade: '#9e6f52',
+    skinHi: '#e5bea2',
+    hair: '#111317',
+    beanie: '#414b43',
+    beanieDark: '#2a322c',
+    beanieHi: '#5b685d',
+    parka: '#44573c',
+    parkaDark: '#283523',
+    parkaHi: '#627a56',
+    patch: '#6e5038',
+    shirt: '#262b30',
+    jeans: '#2c4863',
+    jeansDark: '#192b3d',
+    jeansHi: '#476b8c',
+    boot: '#5c412e',
+    bootDark: '#362418',
     sock: '#9ca3af',
-    card: '#a47c4a',
-    cardDark: '#7a5a33',
-    wood: '#7a5233',
-    woodLight: '#93653f',
-    iron: '#1f2328'
+    card: '#ab804c',
+    cardLight: '#c59b66',
+    cardDark: '#75542d',
+    wood: '#784e2f',
+    woodDark: '#4a2e1a',
+    woodHi: '#9e6b43',
+    iron: '#1d2229',
+    ironHi: '#4b5563'
 };
 
-// 在畫布上建立一張貼圖（已存在就跳過：真的圖片優先）
 function makeArtTexture(scene, key, w, h, res, draw) {
     if (scene.textures.exists(key)) return key;
     const canvasTex = scene.textures.createCanvas(key, Math.round(w * res), Math.round(h * res));
@@ -49,6 +53,119 @@ function makeArtTexture(scene, key, w, h, res, draw) {
     return key;
 }
 
+// ------------------------------------------------------------------
+// 漫畫墨線與水彩排線基礎筆刷
+// ------------------------------------------------------------------
+function tracePts(ctx, pts, close = true) {
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    if (close) ctx.closePath();
+}
+
+function inkPoly(ctx, pts, fill, strokeW = 2.8, hatch = null) {
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    tracePts(ctx, pts, true);
+    if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+    }
+    if (hatch) {
+        ctx.save();
+        ctx.clip();
+        drawHatching(ctx, hatch.x, hatch.y, hatch.w, hatch.h, hatch.step ?? 5, hatch.angle ?? -0.6, hatch.alpha ?? 0.24);
+        ctx.restore();
+        tracePts(ctx, pts, true);
+    }
+    if (strokeW > 0) {
+        ctx.strokeStyle = ART_COLORS.ink;
+        ctx.lineWidth = strokeW;
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function drawHatching(ctx, x, y, w, h, step = 5, angle = -0.65, alpha = 0.25) {
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.rotate(angle);
+    ctx.strokeStyle = `rgba(8,10,14,${alpha})`;
+    ctx.lineWidth = 1.05;
+    const span = Math.hypot(w, h);
+    for (let d = -span / 2; d <= span / 2; d += step) {
+        ctx.beginPath();
+        ctx.moveTo(d, -span / 2);
+        ctx.lineTo(d, span / 2);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function inkFold(ctx, pts, width = 1.6, alpha = 0.72) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(10,12,16,${alpha})`;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    tracePts(ctx, pts, false);
+    ctx.stroke();
+    ctx.restore();
+}
+
+function patchedSquare(ctx, cx, cy, w, h, rot = 0, color = ART_COLORS.patch) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = ART_COLORS.ink;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2, w, h, 2);
+    ctx.fill();
+    ctx.stroke();
+    // 縫線針腳
+    ctx.lineWidth = 1.2;
+    for (let x = -w / 2 + 3; x <= w / 2 - 3; x += 4.5) {
+        ctx.beginPath();
+        ctx.moveTo(x, -h / 2 - 2); ctx.lineTo(x, -h / 2 + 2.5);
+        ctx.moveTo(x, h / 2 - 2.5); ctx.lineTo(x, h / 2 + 2);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function denimRip(ctx, cx, cy, rx, ry, rot = 0) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.fillStyle = ART_COLORS.skinShade;
+    ctx.strokeStyle = '#93b4d4';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // 破洞橫向白棉線
+    ctx.strokeStyle = 'rgba(235,240,246,0.85)';
+    ctx.lineWidth = 1.1;
+    for (let y = -ry + 2; y <= ry - 2; y += 2.6) {
+        const span = Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry))) * rx;
+        ctx.beginPath();
+        ctx.moveTo(-span, y);
+        ctx.lineTo(span, y);
+        ctx.stroke();
+    }
+    ctx.strokeStyle = ART_COLORS.ink;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx + 0.8, ry + 0.8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+}
+
+const STAGE_BENCH_TEX = { w: 430, h: 240, seatY: 112 };
+
 class ComicArtGenerator {
     static generateAllTextures(scene) {
         const W = GAME_W, H = GAME_H;
@@ -58,6 +175,16 @@ class ComicArtGenerator {
         makeArtTexture(scene, 'img3', W, H, 1, ctx => ComicArtGenerator.drawColdNight(ctx, W, H));
         makeArtTexture(scene, 'img4', W, H, 1, ctx => ComicArtGenerator.drawWarmup(ctx, W, H));
 
+        // 遊戲主畫面獨立公園長椅備援貼圖（僅在手繪整合圖 pose-0.png 未載入時才產生）
+        if (!scene.textures.exists('pose-0')) {
+            makeArtTexture(scene, 'stage-bench', STAGE_BENCH_TEX.w, STAGE_BENCH_TEX.h, ART_RES, (ctx, w) => {
+                ComicArtGenerator.drawDetailedBench(ctx, w / 2, STAGE_BENCH_TEX.seatY, BENCH.len, 'back');
+            });
+            makeArtTexture(scene, 'stage-bench-front', STAGE_BENCH_TEX.w, STAGE_BENCH_TEX.h, ART_RES, (ctx, w) => {
+                ComicArtGenerator.drawDetailedBench(ctx, w / 2, STAGE_BENCH_TEX.seatY, BENCH.len, 'front');
+            });
+        }
+
         for (let i = 0; i < 4; i++) {
             makeArtTexture(scene, `pose-${i}`, POSE_SPRITE.w, POSE_SPRITE.h, ART_RES, ctx => ComicArtGenerator.drawPose(ctx, i));
         }
@@ -65,23 +192,31 @@ class ComicArtGenerator {
             makeArtTexture(scene, `npc-${name}`, NPC_SIZE.w, NPC_SIZE.h, ART_RES, ctx => NPC_SPRITES[name].draw(ctx));
         });
 
-        // 手電筒光束（ADD 疊加；尖端在左邊中間）
-        makeArtTexture(scene, 'fx-beam', 400, 180, 1, (ctx, w, h) => {
-            for (let i = 0; i < 6; i++) {
-                const spread = (h / 2) * (1 - i * 0.14);
+        // 手電筒體積光束（多層柔邊錐光 + 空氣光束線條）
+        makeArtTexture(scene, 'fx-beam', 420, 200, 1, (ctx, w, h) => {
+            for (let i = 0; i < 7; i++) {
+                const spread = (h / 2) * (1 - i * 0.12);
                 const g = ctx.createLinearGradient(0, 0, w, 0);
-                g.addColorStop(0, 'rgba(255,248,210,0.22)');
-                g.addColorStop(0.7, 'rgba(255,240,190,0.08)');
-                g.addColorStop(1, 'rgba(255,240,190,0)');
+                g.addColorStop(0, 'rgba(255,250,218,0.26)');
+                g.addColorStop(0.55, 'rgba(255,242,190,0.11)');
+                g.addColorStop(1, 'rgba(255,240,185,0)');
                 ctx.fillStyle = g;
                 ctx.beginPath();
-                ctx.moveTo(0, h / 2 - 3);
+                ctx.moveTo(0, h / 2 - 4);
                 ctx.lineTo(w, h / 2 - spread);
                 ctx.lineTo(w, h / 2 + spread);
-                ctx.lineTo(0, h / 2 + 3);
+                ctx.lineTo(0, h / 2 + 4);
                 ctx.closePath();
                 ctx.fill();
             }
+            ctx.strokeStyle = 'rgba(255,253,235,0.22)';
+            ctx.lineWidth = 1.5;
+            [-0.28, -0.1, 0.12, 0.3].forEach(k => {
+                ctx.beginPath();
+                ctx.moveTo(8, h / 2);
+                ctx.lineTo(w * 0.88, h / 2 + h * k);
+                ctx.stroke();
+            });
         });
 
         // 灑水器的水滴
@@ -96,13 +231,807 @@ class ComicArtGenerator {
         });
     }
 
-    // 各位子的遊戲背景（夜空 + 那個位子的地標 + 長椅），選了才畫
+    // 各位子的遊戲背景：優先用實景手繪漫畫圖 spot-<prop>，載不到才退回程式備援圖
     static spotBackdropKey(scene, spot) {
+        const realKey = `spot-${spot.prop}`;
+        if (scene.textures.exists(realKey)) return realKey;
         return makeArtTexture(scene, `bg-${spot.id}`, GAME_W, GAME_H, 1, (ctx, W, H) => ComicArtGenerator.drawSpotBackdrop(ctx, W, H, spot));
     }
 
     // ------------------------------------------------------------------
-    // 共用小零件
+    // 高細節台灣公園木條鑄鐵長椅（後層本體 + 前層鑄鐵捲花扶手）
+    // ------------------------------------------------------------------
+    static drawDetailedBench(ctx, cx, seatY, len, layer = 'all') {
+        const L = cx - len / 2;
+        const R = cx + len / 2;
+        const legL = L + 24;
+        const legR = R - 24;
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        if (layer === 'all' || layer === 'back') {
+            // 1. 潮濕石板地接觸濃影 + 水窪木色微弱倒影
+            const sh = ctx.createRadialGradient(cx, seatY + 86, 18, cx, seatY + 86, len * 0.56);
+            sh.addColorStop(0, 'rgba(3,5,9,0.78)');
+            sh.addColorStop(0.68, 'rgba(4,6,11,0.45)');
+            sh.addColorStop(1, 'rgba(4,6,11,0)');
+            ctx.fillStyle = sh;
+            ctx.beginPath();
+            ctx.ellipse(cx, seatY + 86, len * 0.55, 22, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            const refl = ctx.createLinearGradient(0, seatY + 78, 0, seatY + 114);
+            refl.addColorStop(0, 'rgba(180,125,70,0.16)');
+            refl.addColorStop(1, 'rgba(180,125,70,0)');
+            ctx.fillStyle = refl;
+            ctx.fillRect(L + 16, seatY + 80, len - 32, 28);
+
+            // 2. 後排鑄鐵支架與椅背豎骨
+            [legL + 8, cx, legR - 8].forEach((bx, idx) => {
+                inkPoly(ctx, [
+                    [bx - 5, seatY - 82],
+                    [bx + 5, seatY - 82],
+                    [bx + 7, seatY + (idx === 1 ? 8 : 74)],
+                    [bx - 6, seatY + (idx === 1 ? 8 : 74)]
+                ], '#171b21', 2.6);
+                ctx.strokeStyle = 'rgba(148,163,184,0.28)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(bx - 3, seatY - 78);
+                ctx.lineTo(bx - 3, seatY - 6);
+                ctx.stroke();
+            });
+
+            // 斜撐鐵條
+            ctx.strokeStyle = '#15191f';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(legL + 10, seatY + 34); ctx.lineTo(legL + 58, seatY + 6);
+            ctx.moveTo(legR - 10, seatY + 34); ctx.lineTo(legR - 58, seatY + 6);
+            ctx.stroke();
+
+            // 3. 三條厚實舊木椅背板（帶木紋、裂痕、排線暗面、路燈暖邊光與鉚釘）
+            const drawPlank = (x, y, w, h, tilt = 0, seed = 1) => {
+                const g = ctx.createLinearGradient(0, y, 0, y + h);
+                g.addColorStop(0, '#9b6840');
+                g.addColorStop(0.35, '#7c5030');
+                g.addColorStop(1, '#4c2f1b');
+                inkPoly(ctx, [
+                    [x + tilt, y],
+                    [x + w - tilt, y],
+                    [x + w, y + h],
+                    [x, y + h]
+                ], g, 2.8, { x, y: y + h * 0.45, w, h: h * 0.55, step: 5.5, alpha: 0.26 });
+
+                // 上緣暖色反光
+                ctx.fillStyle = 'rgba(255,222,168,0.24)';
+                ctx.fillRect(x + 4, y + 1.5, w - 8, 2.5);
+
+                // 木節與木紋細線
+                ctx.strokeStyle = 'rgba(32,18,8,0.48)';
+                ctx.lineWidth = 1.1;
+                for (let k = 0; k < 4; k++) {
+                    const gy = y + 4 + ((k * 4.3 + seed * 2) % (h - 6));
+                    ctx.beginPath();
+                    ctx.moveTo(x + 8, gy);
+                    ctx.bezierCurveTo(x + w * 0.33, gy + (k % 2 ? 2.2 : -2), x + w * 0.68, gy + (k % 2 ? -1.8 : 2), x + w - 8, gy);
+                    ctx.stroke();
+                }
+                const knotX = x + ((seed * 73) % (w - 90)) + 45;
+                ctx.beginPath();
+                ctx.ellipse(knotX, y + h * 0.52, 7, 2.6, 0.08, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // 固定圓頭鐵螺栓
+                [legL + 8, cx, legR - 8].forEach(rx => {
+                    ctx.fillStyle = '#272c35';
+                    ctx.strokeStyle = ART_COLORS.ink;
+                    ctx.lineWidth = 1.4;
+                    ctx.beginPath();
+                    ctx.arc(rx, y + h / 2, 2.3, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                });
+            };
+
+            drawPlank(L + 4, seatY - 78, len - 8, 17, 2, 1);
+            drawPlank(L + 2, seatY - 56, len - 4, 17, 1, 2);
+            drawPlank(L, seatY - 34, len, 17, 0, 3);
+
+            // 4. 透視椅面（兩塊深淺木條 + 前緣厚木板立面）
+            const seatBack = L + 10;
+            const seatBackW = len - 20;
+            inkPoly(ctx, [
+                [seatBack, seatY - 14],
+                [seatBack + seatBackW, seatY - 14],
+                [L + len - 4, seatY - 6],
+                [L + 4, seatY - 6]
+            ], '#7d5232', 2.4);
+            inkPoly(ctx, [
+                [L + 4, seatY - 6],
+                [R - 4, seatY - 6],
+                [R + 2, seatY + 2],
+                [L - 2, seatY + 2]
+            ], '#9e6a42', 2.6);
+            // 椅面立面前緣
+            drawPlank(L - 2, seatY + 2, len + 4, 13, 0, 5);
+
+            // 5. 前排左右鑄鐵彎曲椅腳（椅面以下）
+            [legL, legR].forEach((lx, sideIdx) => {
+                const dir = sideIdx === 0 ? -1 : 1;
+                inkPoly(ctx, [
+                    [lx - 7, seatY + 8],
+                    [lx + 7, seatY + 8],
+                    [lx + 7 + dir * 10, seatY + 84],
+                    [lx - 7 + dir * 10, seatY + 84]
+                ], '#20262e', 3.0);
+                // 椅腳底盤
+                inkPoly(ctx, [
+                    [lx - 13 + dir * 10, seatY + 82],
+                    [lx + 13 + dir * 10, seatY + 82],
+                    [lx + 15 + dir * 10, seatY + 88],
+                    [lx - 15 + dir * 10, seatY + 88]
+                ], '#14181e', 2.5);
+                // 鑄鐵冷色反光邊
+                ctx.strokeStyle = 'rgba(186,205,228,0.34)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(lx - 4, seatY + 12);
+                ctx.lineTo(lx - 4 + dir * 9, seatY + 80);
+                ctx.stroke();
+            });
+        }
+
+        if (layer === 'all' || layer === 'front') {
+            // 6. 前景左右鑄鐵古典捲花扶手（覆蓋在阿睿外側，營造真實立體包覆感）
+            [[legL, -1], [legR, 1]].forEach(([lx, dir]) => {
+                ctx.save();
+                ctx.strokeStyle = ART_COLORS.ink;
+                ctx.lineWidth = 9.5;
+                ctx.beginPath();
+                ctx.moveTo(lx - dir * 4, seatY - 46);
+                ctx.bezierCurveTo(lx + dir * 14, seatY - 48, lx + dir * 20, seatY - 26, lx + dir * 8, seatY + 4);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#262d37';
+                ctx.lineWidth = 4.8;
+                ctx.stroke();
+
+                ctx.strokeStyle = 'rgba(226,232,240,0.35)';
+                ctx.lineWidth = 1.3;
+                ctx.beginPath();
+                ctx.moveTo(lx - dir * 3, seatY - 47);
+                ctx.bezierCurveTo(lx + dir * 13, seatY - 48, lx + dir * 17, seatY - 30, lx + dir * 8, seatY - 4);
+                ctx.stroke();
+
+                // 捲花渦卷圓頭
+                ctx.fillStyle = '#262d37';
+                ctx.strokeStyle = ART_COLORS.ink;
+                ctx.lineWidth = 2.6;
+                ctx.beginPath();
+                ctx.arc(lx + dir * 10, seatY - 32, 6.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#64748b';
+                ctx.beginPath();
+                ctx.arc(lx + dir * 10, seatY - 32, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+        }
+
+        ctx.restore();
+    }
+
+    // ------------------------------------------------------------------
+    // 阿睿寫實漫畫角色元件（重墨線條、五官鬍渣、亂髮毛帽、補丁軍綠大衣、破洞牛仔褲）
+    // ------------------------------------------------------------------
+    static ruiHead(ctx, x, y, r, rot, mood) {
+        const C = ART_COLORS;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        // 後腦與頸側凌亂黑長髮
+        inkPoly(ctx, [
+            [-r * 0.95, -r * 0.2],
+            [-r * 1.28, r * 0.45],
+            [-r * 1.15, r * 1.25],
+            [-r * 0.72, r * 0.95],
+            [-r * 0.52, r * 1.28],
+            [-r * 0.15, r * 0.75]
+        ], C.hair, 2.2);
+
+        // 脖子與鎖骨陰影
+        inkPoly(ctx, [
+            [-r * 0.42, r * 0.55],
+            [r * 0.25, r * 0.62],
+            [r * 0.18, r * 1.18],
+            [-r * 0.52, r * 1.12]
+        ], C.skinShade, 2.2);
+
+        // 臉部立體輪廓（額頭、顴骨、下巴）
+        const faceGrad = ctx.createLinearGradient(-r, -r, r, r);
+        faceGrad.addColorStop(0, C.skinShade);
+        faceGrad.addColorStop(0.55, C.skin);
+        faceGrad.addColorStop(1, C.skinHi);
+        inkPoly(ctx, [
+            [-r * 0.78, -r * 0.52],
+            [r * 0.76, -r * 0.54],
+            [r * 0.92, -r * 0.08],
+            [r * 0.88, r * 0.46],
+            [r * 0.52, r * 0.98],
+            [r * 0.05, r * 1.02],
+            [-r * 0.58, r * 0.74],
+            [-r * 0.82, r * 0.18]
+        ], faceGrad, 2.5);
+
+        // 挺鼻與鼻翼
+        inkPoly(ctx, [
+            [r * 0.74, -r * 0.18],
+            [r * 1.18, r * 0.16],
+            [r * 0.82, r * 0.29]
+        ], C.skinHi, 2.2);
+
+        // 下巴與嘴周青黑鬍渣（底色 + 密點短線）
+        ctx.fillStyle = 'rgba(20,23,28,0.34)';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.36, r * 0.32);
+        ctx.quadraticCurveTo(r * 0.45, r * 0.18, r * 0.88, r * 0.34);
+        ctx.lineTo(r * 0.54, r * 0.96);
+        ctx.lineTo(r * 0.02, r * 1.0);
+        ctx.lineTo(-r * 0.48, r * 0.7);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(15,17,22,0.65)';
+        ctx.lineWidth = 1.1;
+        [[-0.22, 0.58], [-0.05, 0.75], [0.16, 0.84], [0.38, 0.82], [0.56, 0.7], [0.32, 0.34], [0.55, 0.35], [0.7, 0.38]].forEach(([sx, sy]) => {
+            ctx.beginPath();
+            ctx.moveTo(r * sx, r * sy);
+            ctx.lineTo(r * sx + 1.5, r * sy + 2.5);
+            ctx.stroke();
+        });
+
+        // 顴骨消瘦排線與眼袋紋
+        inkFold(ctx, [[r * 0.05, r * 0.16], [r * 0.32, r * 0.34]], 1.2, 0.45);
+        inkFold(ctx, [[r * 0.25, -r * 0.02], [r * 0.58, r * 0.02]], 1.1, 0.45);
+
+        // 濃黑眉毛與表情五官
+        ctx.fillStyle = C.hair;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.14, -r * 0.36);
+        ctx.lineTo(r * 0.76, -r * 0.44);
+        ctx.lineTo(r * 0.74, -r * 0.28);
+        ctx.lineTo(r * 0.16, -r * 0.24);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = C.ink;
+        ctx.lineWidth = 2.1;
+        if (mood === 'open') {
+            // 警覺半睜死魚眼
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.ellipse(r * 0.46, -r * 0.15, r * 0.23, r * 0.14, -0.05, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#111827';
+            ctx.beginPath();
+            ctx.arc(r * 0.54, -r * 0.15, r * 0.09, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(r * 0.58, -r * 0.18, r * 0.035, 0, Math.PI * 2);
+            ctx.fill();
+            // 抿嘴
+            inkFold(ctx, [[r * 0.36, r * 0.54], [r * 0.76, r * 0.5]], 2.1, 0.9);
+        } else if (mood === 'shiver') {
+            // 冷到緊閉雙眼 + 咬牙發抖
+            inkFold(ctx, [[r * 0.24, -r * 0.2], [r * 0.64, -r * 0.14], [r * 0.28, -r * 0.06]], 2.1, 0.95);
+            ctx.fillStyle = '#f8fafc';
+            inkPoly(ctx, [[r * 0.32, r * 0.48], [r * 0.76, r * 0.46], [r * 0.72, r * 0.64], [r * 0.34, r * 0.62]], '#f8fafc', 1.8);
+            inkFold(ctx, [[r * 0.46, r * 0.47], [r * 0.46, r * 0.63]], 1.1, 0.8);
+            inkFold(ctx, [[r * 0.6, r * 0.47], [r * 0.6, r * 0.63]], 1.1, 0.8);
+        } else if (mood === 'smile') {
+            // 大字熟睡爽笑 + 鼻涕泡/白牙
+            ctx.beginPath();
+            ctx.arc(r * 0.46, -r * 0.14, r * 0.21, Math.PI * 1.1, Math.PI * 1.9);
+            ctx.stroke();
+            inkPoly(ctx, [
+                [r * 0.28, r * 0.46],
+                [r * 0.8, r * 0.42],
+                [r * 0.7, r * 0.74],
+                [r * 0.36, r * 0.68]
+            ], '#fef9c3', 2.0);
+            // 熟睡小鼻涕泡
+            ctx.fillStyle = 'rgba(224,242,254,0.78)';
+            ctx.strokeStyle = 'rgba(30,41,59,0.75)';
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.arc(r * 1.14, r * 0.28, r * 0.22, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(r * 1.08, r * 0.2, r * 0.06, 0, Math.PI * 2);
+            ctx.fill();
+        } else {
+            // 放鬆閉目養神
+            ctx.beginPath();
+            ctx.arc(r * 0.46, -r * 0.18, r * 0.21, 0.15 * Math.PI, 0.85 * Math.PI);
+            ctx.stroke();
+            inkFold(ctx, [[r * 0.36, r * 0.52], [r * 0.6, r * 0.56], [r * 0.78, r * 0.48]], 2.0, 0.9);
+        }
+
+        // 鬢角散落髮絲（蓋在臉頰旁，貼近一代原畫造型）
+        inkPoly(ctx, [
+            [-r * 0.34, -r * 0.36],
+            [-r * 0.02, -r * 0.32],
+            [-r * 0.16, r * 0.55],
+            [-r * 0.46, r * 0.82],
+            [-r * 0.52, r * 0.18]
+        ], C.hair, 1.8);
+
+        // 軍綠灰針織羅紋毛帽（帽頂 + 反摺羅紋帽簷）
+        const hatGrad = ctx.createLinearGradient(0, -r * 1.4, 0, -r * 0.2);
+        hatGrad.addColorStop(0, C.beanieHi);
+        hatGrad.addColorStop(0.65, C.beanie);
+        hatGrad.addColorStop(1, C.beanieDark);
+        inkPoly(ctx, [
+            [-r * 1.04, -r * 0.35],
+            [-r * 0.94, -r * 0.98],
+            [-r * 0.38, -r * 1.32],
+            [r * 0.42, -r * 1.24],
+            [r * 0.88, -r * 0.82],
+            [r * 0.96, -r * 0.36]
+        ], hatGrad, 2.5);
+
+        // 反摺帽簷 + 針織直線紋理
+        inkPoly(ctx, [
+            [-r * 1.1, -r * 0.54],
+            [r * 1.02, -r * 0.52],
+            [r * 1.0, -r * 0.2],
+            [-r * 1.06, -r * 0.22]
+        ], C.beanie, 2.5);
+        ctx.strokeStyle = 'rgba(12,15,14,0.55)';
+        ctx.lineWidth = 1.2;
+        for (let hx = -r * 0.88; hx <= r * 0.86; hx += r * 0.24) {
+            ctx.beginPath();
+            ctx.moveTo(hx, -r * 0.5);
+            ctx.lineTo(hx - 1, -r * 0.23);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    static hand(ctx, x, y, r = 6.5, rot = 0, color = ART_COLORS.skin) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        inkPoly(ctx, [
+            [-r * 0.9, -r * 0.55],
+            [r * 0.85, -r * 0.65],
+            [r * 1.1, r * 0.15],
+            [r * 0.65, r * 0.8],
+            [-r * 0.75, r * 0.7]
+        ], color, 2.2);
+        inkFold(ctx, [[r * 0.15, -r * 0.3], [r * 0.8, -r * 0.25]], 1.1, 0.6);
+        inkFold(ctx, [[r * 0.15, r * 0.15], [r * 0.82, r * 0.18]], 1.1, 0.6);
+        ctx.restore();
+    }
+
+    static boot(ctx, x, y, rot = 0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        const g = ctx.createLinearGradient(0, -14, 0, 10);
+        g.addColorStop(0, '#78563d');
+        g.addColorStop(0.6, ART_COLORS.boot);
+        g.addColorStop(1, ART_COLORS.bootDark);
+        // 舊皮靴筒與鞋頭
+        inkPoly(ctx, [
+            [-13, -15], [-1, -15], [2, -5], [19, -2], [22, 4], [20, 9], [-13, 9]
+        ], g, 2.5);
+        // 厚橡膠鞋底齒紋
+        inkPoly(ctx, [[-14, 6], [21, 6], [21, 11], [-14, 11]], '#1c1917', 2.2);
+        // 鞋帶與折痕
+        ctx.strokeStyle = '#d6c7b2';
+        ctx.lineWidth = 1.3;
+        [[-2, -9], [2, -6], [6, -4]].forEach(([lx, ly]) => {
+            ctx.beginPath(); ctx.moveTo(lx, ly - 2.5); ctx.lineTo(lx + 3, ly + 1.5); ctx.stroke();
+        });
+        ctx.restore();
+    }
+
+    static sockFoot(ctx, x, y, rot = 0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        inkPoly(ctx, [
+            [-12, -8], [4, -7], [16, -4], [18, 4], [6, 8], [-12, 7]
+        ], '#94a3b8', 2.4);
+        // 襪口條紋
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-7, -7); ctx.lineTo(-7, 7);
+        ctx.moveTo(-3, -7); ctx.lineTo(-3, 7);
+        ctx.stroke();
+        // 破洞露出的大拇趾
+        ctx.fillStyle = ART_COLORS.skin;
+        ctx.strokeStyle = ART_COLORS.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(16, -1, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // 經典台灣茄芷袋（紅白藍綠編織網袋 + 黑包邊與雙提把）
+    static bag(ctx, x, y, w, h, rot = 0) {
+        const stripes = ['#dc2626', '#f5f5f0', '#1d4ed8', '#f5f5f0', '#15803d', '#f5f5f0'];
+        ctx.save();
+        ctx.translate(x + w / 2, y + h / 2);
+        ctx.rotate(rot);
+        const ox = -w / 2, oy = -h / 2;
+        ctx.strokeStyle = ART_COLORS.ink;
+        ctx.lineWidth = 3;
+        // 雙提把
+        ctx.beginPath();
+        ctx.ellipse(ox + w * 0.34, oy + 2, w * 0.15, h * 0.28, 0, Math.PI, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(ox + w * 0.66, oy + 2, w * 0.15, h * 0.28, 0, Math.PI, Math.PI * 2);
+        ctx.stroke();
+
+        // 鼓鼓的袋身
+        ctx.beginPath();
+        ctx.moveTo(ox + 3, oy);
+        ctx.quadraticCurveTo(0, oy + 2, ox + w - 3, oy);
+        ctx.quadraticCurveTo(ox + w + 4, 0, ox + w - 2, oy + h);
+        ctx.quadraticCurveTo(0, oy + h + 3, ox + 2, oy + h);
+        ctx.quadraticCurveTo(ox - 4, 0, ox + 3, oy);
+        ctx.closePath();
+        ctx.save();
+        ctx.clip();
+        const sw = (w + 10) / 9;
+        for (let i = 0; i < 10; i++) {
+            ctx.fillStyle = stripes[i % stripes.length];
+            ctx.fillRect(ox - 5 + i * sw, oy - 4, sw + 0.5, h + 10);
+        }
+        // 編織網格與底部暗影
+        drawHatching(ctx, ox, oy + h * 0.45, w, h * 0.6, 5, 0.5, 0.22);
+        const sh = ctx.createLinearGradient(0, oy, 0, oy + h);
+        sh.addColorStop(0, 'rgba(255,255,255,0.14)');
+        sh.addColorStop(0.6, 'rgba(0,0,0,0)');
+        sh.addColorStop(1, 'rgba(0,0,0,0.38)');
+        ctx.fillStyle = sh;
+        ctx.fillRect(ox - 5, oy - 4, w + 10, h + 10);
+        ctx.restore();
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        // 黑色布滾邊袋口
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(ox + 1, oy - 1, w - 2, 4);
+        ctx.restore();
+    }
+
+    // 瓦楞水果紙箱墊（帶膠帶、折線、瓦楞切面與「台灣香蕉」印刷）
+    static cardboard(ctx, cx, cy, w, h, rot = 0, label = true) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rot);
+        const g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+        g.addColorStop(0, ART_COLORS.cardLight);
+        g.addColorStop(0.55, ART_COLORS.card);
+        g.addColorStop(1, ART_COLORS.cardDark);
+        inkPoly(ctx, [
+            [-w / 2, -h / 2],
+            [w / 2, -h / 2],
+            [w / 2 + (h < 18 ? 3 : 0), h / 2],
+            [-w / 2 - (h < 18 ? 3 : 0), h / 2]
+        ], g, 2.4);
+
+        // 封箱膠帶與折痕線
+        ctx.strokeStyle = 'rgba(72,46,20,0.75)';
+        ctx.lineWidth = 1.4;
+        if (w > h * 2.4) {
+            // 鋪平在長椅上的厚瓦楞紙板：畫出瓦楞波浪切邊與折翼接縫
+            [-0.28, 0.04, 0.32].forEach(t => {
+                ctx.beginPath();
+                ctx.moveTo(w * t, -h / 2 + 1);
+                ctx.lineTo(w * t - 4, h / 2 - 1);
+                ctx.stroke();
+            });
+            ctx.fillStyle = 'rgba(218,182,120,0.55)';
+            ctx.fillRect(-16, -h / 2 + 1, 32, Math.max(2, h - 2));
+        } else {
+            ctx.fillStyle = 'rgba(214,178,116,0.52)';
+            ctx.fillRect(-w / 2 + 2, -3, w - 4, 6);
+            ctx.beginPath();
+            ctx.moveTo(-w / 2 + 2, 0);
+            ctx.lineTo(w / 2 - 2, 0);
+            ctx.stroke();
+            if (label && Math.max(w, h) > 54 && Math.min(w, h) > 24) {
+                ctx.strokeStyle = 'rgba(22,101,52,0.75)';
+                ctx.lineWidth = 1.6;
+                ctx.strokeRect(-w * 0.38, -h * 0.34, w * 0.76, h * 0.68);
+                ctx.fillStyle = 'rgba(20,83,45,0.85)';
+                ctx.font = `900 ${Math.round(Math.min(w, h) * 0.24)}px ${FONT_SERIF}`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('台灣香蕉', 0, 1);
+            }
+        }
+        ctx.restore();
+    }
+
+    // 雕塑立體衣袖 / 褲管（起點寬度 w0 → 關節 w1 → 末端 w2，帶皺摺與排線，徹底告別火柴人粗線）
+    static sculptedSegment(ctx, p0, p1, w0, w1, fill, darkFill) {
+        const dx = p1[0] - p0[0];
+        const dy = p1[1] - p0[1];
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / len;
+        const ny = dx / len;
+        const mx = (p0[0] + p1[0]) / 2 + nx * 1.5;
+        const my = (p0[1] + p1[1]) / 2 + ny * 1.5;
+        const wm = (w0 + w1) * 0.53;
+        const g = ctx.createLinearGradient(p0[0] + nx * w0, p0[1] + ny * w0, p0[0] - nx * w0, p0[1] - ny * w0);
+        g.addColorStop(0, fill);
+        g.addColorStop(0.68, fill);
+        g.addColorStop(1, darkFill || ART_COLORS.ink);
+        const pts = [
+            [p0[0] + nx * w0 * 0.5, p0[1] + ny * w0 * 0.5],
+            [mx + nx * wm * 0.5, my + ny * wm * 0.5],
+            [p1[0] + nx * w1 * 0.5, p1[1] + ny * w1 * 0.5],
+            [p1[0] - nx * w1 * 0.5, p1[1] - ny * w1 * 0.5],
+            [mx - nx * wm * 0.5, my - ny * wm * 0.5],
+            [p0[0] - nx * w0 * 0.5, p0[1] - ny * w0 * 0.5]
+        ];
+        inkPoly(ctx, pts, g, 2.5);
+        // 關節皺摺墨線
+        inkFold(ctx, [
+            [mx - nx * wm * 0.35, my - ny * wm * 0.35],
+            [mx + nx * wm * 0.12 + dx * 0.06, my + ny * wm * 0.12 + dy * 0.06]
+        ], 1.4, 0.55);
+    }
+
+    // ------------------------------------------------------------------
+    // 阿睿的四種佔位姿勢（透明底；椅面在 y = POSE_SPRITE.seatY = 206，長椅 x = 56 ~ 404）
+    // ------------------------------------------------------------------
+    static drawPose(ctx, pose) {
+        const C = ART_COLORS;
+        const A = ComicArtGenerator;
+        const SY = POSE_SPRITE.seatY; // 206
+
+        if (pose === 0) {
+            // 【0. 縮成一團】冷到縮在長椅左角抱膝發抖，家當緊緊收在身旁
+            A.cardboard(ctx, 266, SY - 48, 44, 98, -0.13, true);
+            A.bag(ctx, 184, SY - 44, 54, 42, 0.04);
+
+            // 臀部下的小塊折疊紙板
+            A.cardboard(ctx, 130, SY - 3, 96, 8, 0, false);
+
+            // 後側小腿與破舊皮靴
+            A.sculptedSegment(ctx, [152, SY - 56], [148, SY - 10], 22, 18, C.jeansDark, '#101c28');
+            A.boot(ctx, 152, SY - 6, 0.06);
+
+            // 拱起縮緊的軍綠連帽大衣軀幹 + 連帽領口
+            const parkaGrad = ctx.createLinearGradient(82, SY - 96, 156, SY);
+            parkaGrad.addColorStop(0, C.parkaHi);
+            parkaGrad.addColorStop(0.55, C.parka);
+            parkaGrad.addColorStop(1, C.parkaDark);
+            inkPoly(ctx, [
+                [88, SY - 16],
+                [82, SY - 64],
+                [98, SY - 96],
+                [134, SY - 92],
+                [150, SY - 52],
+                [142, SY - 6],
+                [98, SY - 4]
+            ], parkaGrad, 2.8, { x: 82, y: SY - 48, w: 66, h: 46, step: 5, alpha: 0.28 });
+            // 連帽皺摺
+            inkPoly(ctx, [[90, SY - 88], [108, SY - 106], [128, SY - 96], [112, SY - 78]], C.parka, 2.4);
+            patchedSquare(ctx, 102, SY - 48, 15, 17, -0.18);
+
+            // 前側曲起抱緊的大腿與破洞膝蓋
+            A.sculptedSegment(ctx, [108, SY - 14], [158, SY - 62], 26, 23, C.jeans, C.jeansDark);
+            A.sculptedSegment(ctx, [158, SY - 60], [156, SY - 10], 22, 18, C.jeans, C.jeansDark);
+            denimRip(ctx, 157, SY - 54, 7, 4.5, 0.2);
+            A.boot(ctx, 160, SY - 5, 0.02);
+
+            // 雙手環抱膝蓋的大衣袖子
+            A.sculptedSegment(ctx, [110, SY - 74], [142, SY - 54], 22, 18, C.parka, C.parkaDark);
+            A.sculptedSegment(ctx, [142, SY - 54], [170, SY - 42], 18, 14, C.parkaHi, C.parka);
+            A.hand(ctx, 172, SY - 40, 6.2, 0.2);
+
+            // 低頭縮進衣領發抖的頭 + 寒風發抖線
+            A.ruiHead(ctx, 132, 98, 20, 0.48, 'shiver');
+            ctx.strokeStyle = 'rgba(226,232,240,0.65)';
+            ctx.lineWidth = 1.8;
+            [[72, SY - 76], [70, SY - 52]].forEach(([sx, sy]) => {
+                ctx.beginPath();
+                ctx.moveTo(sx, sy); ctx.lineTo(sx - 5, sy + 6); ctx.lineTo(sx - 1, sy + 12);
+                ctx.stroke();
+            });
+
+        } else if (pose === 1) {
+            // 【1. 乖乖坐著】紙箱鋪開一半，茄芷袋佔旁邊，雙腳踩地警覺張望
+            A.cardboard(ctx, 186, SY - 3, 186, 9, 0, false);
+            A.bag(ctx, 258, SY - 46, 58, 44, 0.03);
+
+            // 後側右腿
+            A.sculptedSegment(ctx, [160, SY - 14], [218, SY - 10], 24, 21, C.jeansDark, '#0f1c29');
+            A.sculptedSegment(ctx, [218, SY - 10], [226, SY + 64], 20, 17, C.jeansDark, '#0f1c29');
+            A.boot(ctx, 232, SY + 70, 0.05);
+
+            // 軍綠連帽大衣軀幹（自然坐姿垂墜下擺、拉鍊與口袋蓋）
+            const parkaGrad = ctx.createLinearGradient(112, SY - 108, 184, SY + 10);
+            parkaGrad.addColorStop(0, C.parkaHi);
+            parkaGrad.addColorStop(0.55, C.parka);
+            parkaGrad.addColorStop(1, C.parkaDark);
+            inkPoly(ctx, [
+                [116, SY + 4],
+                [114, SY - 58],
+                [124, SY - 102],
+                [164, SY - 100],
+                [178, SY - 44],
+                [182, SY + 6],
+                [138, SY + 12]
+            ], parkaGrad, 2.8, { x: 114, y: SY - 44, w: 68, h: 54, step: 5.5, alpha: 0.25 });
+
+            // 內搭黑衣領口、拉鍊與抽繩
+            inkPoly(ctx, [[142, SY - 100], [162, SY - 98], [166, SY - 52], [154, SY - 52]], C.shirt, 2);
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.moveTo(164, SY - 94); ctx.lineTo(172, SY + 4); ctx.stroke();
+            // 大衣口袋蓋與補丁
+            inkPoly(ctx, [[128, SY - 32], [158, SY - 30], [158, SY - 18], [128, SY - 20]], C.parkaDark, 1.8);
+            patchedSquare(ctx, 128, SY - 62, 15, 17, -0.08);
+            // 連帽
+            inkPoly(ctx, [[114, SY - 96], [128, SY - 114], [152, SY - 104], [134, SY - 88]], C.parka, 2.4);
+
+            // 前側左腿（破膝牛仔褲）
+            A.sculptedSegment(ctx, [142, SY - 10], [204, SY - 6], 26, 22, C.jeans, C.jeansDark);
+            A.sculptedSegment(ctx, [204, SY - 6], [208, SY + 70], 21, 18, C.jeans, C.jeansDark);
+            denimRip(ctx, 205, SY + 6, 7.5, 5, 0.08);
+            A.boot(ctx, 214, SY + 76, 0.02);
+
+            // 手臂撐在大腿上
+            A.sculptedSegment(ctx, [132, SY - 86], [158, SY - 48], 22, 18, C.parka, C.parkaDark);
+            A.sculptedSegment(ctx, [158, SY - 48], [194, SY - 24], 18, 14, C.parkaHi, C.parka);
+            A.hand(ctx, 198, SY - 21, 6.5, 0.15);
+
+            A.ruiHead(ctx, 152, 74, 20, -0.03, 'open');
+
+        } else if (pose === 2) {
+            // 【2. 舒服半躺】斜靠左扶手、單手枕頭後、雙腿伸直交疊霸佔大半張長椅
+            A.cardboard(ctx, 218, SY - 3, 318, 10, 0, false);
+            A.bag(ctx, 358, SY + 36, 54, 40, 0.08);
+
+            // 後側伸直右腿
+            A.sculptedSegment(ctx, [200, SY - 18], [282, SY - 24], 24, 20, C.jeansDark, '#0f1c29');
+            A.sculptedSegment(ctx, [282, SY - 24], [354, SY - 18], 20, 17, C.jeansDark, '#0f1c29');
+            A.boot(ctx, 362, SY - 24, -1.42);
+
+            // 後手枕在腦後
+            A.sculptedSegment(ctx, [114, SY - 62], [78, SY - 96], 20, 16, C.parkaDark, '#1a2317');
+            A.sculptedSegment(ctx, [78, SY - 96], [96, SY - 84], 15, 13, C.parka, C.parkaDark);
+
+            // 斜躺軍綠大衣軀幹
+            const parkaGrad = ctx.createLinearGradient(96, SY - 80, 212, SY);
+            parkaGrad.addColorStop(0, C.parkaHi);
+            parkaGrad.addColorStop(0.6, C.parka);
+            parkaGrad.addColorStop(1, C.parkaDark);
+            inkPoly(ctx, [
+                [96, SY - 56],
+                [118, SY - 74],
+                [206, SY - 34],
+                [204, SY - 2],
+                [118, SY - 6]
+            ], parkaGrad, 2.8, { x: 100, y: SY - 44, w: 104, h: 42, step: 5.5, alpha: 0.25 });
+            patchedSquare(ctx, 146, SY - 48, 16, 15, 0.35);
+            inkPoly(ctx, [[88, SY - 64], [98, SY - 82], [118, SY - 72], [106, SY - 52]], C.parka, 2.3);
+
+            // 前側左腿（破膝蓋 + 翹腳）
+            A.sculptedSegment(ctx, [196, SY - 14], [276, SY - 18], 25, 21, C.jeans, C.jeansDark);
+            A.sculptedSegment(ctx, [276, SY - 18], [344, SY - 12], 21, 18, C.jeans, C.jeansDark);
+            denimRip(ctx, 268, SY - 19, 7.5, 4.8, -0.1);
+            patchedSquare(ctx, 304, SY - 14, 15, 12, 0.05, '#476b8c');
+            A.boot(ctx, 352, SY - 18, -1.48);
+
+            // 前手搭在肚子上
+            A.sculptedSegment(ctx, [122, SY - 52], [150, SY - 24], 20, 17, C.parkaHi, C.parka);
+            A.sculptedSegment(ctx, [150, SY - 24], [184, SY - 22], 17, 14, C.parkaHi, C.parka);
+            A.hand(ctx, 188, SY - 22, 6.2, 0.05);
+
+            A.ruiHead(ctx, 86, 126, 20, -0.78, 'closed');
+
+        } else {
+            // 【3. 大字躺平】王者 C 位完全體！雙層紙箱鋪滿超界、茄芷袋當枕頭、脫鞋露破襪、插「有人/勿擾」牌
+            // 地上備用紙板與脫下的兩隻舊皮靴
+            A.cardboard(ctx, 240, SY + 78, 360, 8, 0.01, false);
+            A.boot(ctx, 304, SY + 68, -0.05);
+            A.boot(ctx, 344, SY + 72, 0.14);
+
+            // 右端竹竿插著手寫「有人」紙牌
+            ctx.strokeStyle = '#785532';
+            ctx.lineWidth = 4.5;
+            ctx.beginPath(); ctx.moveTo(426, SY - 2); ctx.lineTo(432, SY - 80); ctx.stroke();
+            ctx.strokeStyle = ART_COLORS.ink;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            A.cardboard(ctx, 432, SY - 96, 50, 38, 0.09, false);
+            ctx.save();
+            ctx.translate(432, SY - 96);
+            ctx.rotate(0.09);
+            ctx.fillStyle = '#991b1b';
+            ctx.font = `900 16px ${FONT_SERIF}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('有人', 0, -4);
+            ctx.font = `900 10px ${FONT_SERIF}`;
+            ctx.fillStyle = '#292524';
+            ctx.fillText('勿擾', 0, 11);
+            ctx.restore();
+
+            // 鋪滿整張長椅的厚瓦楞紙箱床墊
+            A.cardboard(ctx, 232, SY - 4, 412, 11, 0, false);
+
+            // 左端鼓鼓的茄芷袋枕頭
+            A.bag(ctx, 28, SY - 40, 66, 36, -0.08);
+
+            // 後手豪邁往上攤開
+            A.sculptedSegment(ctx, [118, SY - 32], [86, SY - 62], 19, 15, C.parkaDark, '#192216');
+            A.hand(ctx, 81, SY - 66, 6, -0.6, C.skinShade);
+
+            // 後腿伸直 + 破襪子
+            A.sculptedSegment(ctx, [238, SY - 22], [322, SY - 28], 23, 19, C.jeansDark, '#0f1c29');
+            A.sculptedSegment(ctx, [322, SY - 28], [392, SY - 22], 19, 16, C.jeansDark, '#0f1c29');
+            A.sockFoot(ctx, 398, SY - 28, -1.42);
+
+            // 平躺軍綠大衣軀幹（帶拉鍊、口袋、補丁與皺摺）
+            const parkaGrad = ctx.createLinearGradient(0, SY - 54, 0, SY - 4);
+            parkaGrad.addColorStop(0, C.parkaHi);
+            parkaGrad.addColorStop(0.55, C.parka);
+            parkaGrad.addColorStop(1, C.parkaDark);
+            inkPoly(ctx, [
+                [98, SY - 38],
+                [136, SY - 48],
+                [244, SY - 42],
+                [246, SY - 8],
+                [102, SY - 8]
+            ], parkaGrad, 2.8, { x: 100, y: SY - 28, w: 146, h: 22, step: 5.5, alpha: 0.25 });
+            inkPoly(ctx, [[168, SY - 36], [198, SY - 36], [198, SY - 22], [168, SY - 22]], C.parkaDark, 1.7);
+            patchedSquare(ctx, 142, SY - 32, 16, 14, 0.08);
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(112, SY - 42); ctx.lineTo(242, SY - 38); ctx.stroke();
+
+            // 前側左腿（破洞牛仔褲 + 破襪露趾）
+            A.sculptedSegment(ctx, [238, SY - 18], [320, SY - 22], 25, 21, C.jeans, C.jeansDark);
+            A.sculptedSegment(ctx, [320, SY - 22], [396, SY - 15], 21, 17, C.jeans, C.jeansDark);
+            denimRip(ctx, 308, SY - 22, 8, 5, -0.05);
+            patchedSquare(ctx, 348, SY - 17, 15, 11, 0.06, '#476b8c');
+            A.sockFoot(ctx, 404, SY - 20, -1.5);
+
+            // 枕在茄芷袋上熟睡傻笑的頭
+            A.ruiHead(ctx, 76, 162, 20.5, -Math.PI / 2 + 0.14, 'smile');
+
+            // 前手慵懶垂到長椅下方晃盪
+            A.sculptedSegment(ctx, [130, SY - 24], [136, SY + 18], 20, 17, C.parkaHi, C.parka);
+            A.sculptedSegment(ctx, [136, SY + 18], [126, SY + 56], 17, 14, C.parka, C.parkaDark);
+            A.hand(ctx, 125, SY + 61, 6.4, 1.5);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 備援場景繪製（僅在 images/*.jpg 未載入時使用）
     // ------------------------------------------------------------------
     static rng(seed) {
         let s = seed;
@@ -117,39 +1046,24 @@ class ComicArtGenerator {
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, W, h);
         const r = ComicArtGenerator.rng(seed);
-        for (let i = 0; i < 70; i++) {
-            ctx.fillStyle = `rgba(255,255,240,${0.2 + r() * 0.6})`;
+        for (let i = 0; i < 65; i++) {
+            ctx.fillStyle = `rgba(255,255,240,${0.2 + r() * 0.55})`;
             ctx.fillRect(r() * W, r() * h * 0.75, 1.4, 1.4);
         }
-    }
-
-    static moon(ctx, x, y, r) {
-        const glow = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 3);
-        glow.addColorStop(0, 'rgba(255,244,200,0.35)');
-        glow.addColorStop(1, 'rgba(255,244,200,0)');
-        ctx.fillStyle = glow;
-        ctx.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
-        ctx.fillStyle = '#fdf3c4';
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(200,190,150,0.45)';
-        ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.2, r * 0.18, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(x + r * 0.25, y + r * 0.3, r * 0.12, 0, Math.PI * 2); ctx.fill();
     }
 
     static city(ctx, W, baseY, seed = 3) {
         const r = ComicArtGenerator.rng(seed);
         let x = -10;
         while (x < W) {
-            const w = 30 + r() * 50;
-            const h = 40 + r() * 120;
-            ctx.fillStyle = r() < 0.5 ? '#0c1222' : '#101a2c';
+            const w = 34 + r() * 52;
+            const h = 48 + r() * 130;
+            ctx.fillStyle = r() < 0.5 ? '#0c1220' : '#111a2c';
             ctx.fillRect(x, baseY - h, w, h);
             for (let wy = baseY - h + 8; wy < baseY - 6; wy += 12) {
                 for (let wx = x + 5; wx < x + w - 6; wx += 10) {
                     if (r() < 0.22) {
-                        ctx.fillStyle = r() < 0.7 ? 'rgba(253,224,140,0.75)' : 'rgba(147,197,253,0.6)';
+                        ctx.fillStyle = r() < 0.7 ? 'rgba(253,224,140,0.72)' : 'rgba(147,197,253,0.55)';
                         ctx.fillRect(wx, wy, 4, 5);
                     }
                 }
@@ -162,7 +1076,7 @@ class ComicArtGenerator {
         ctx.strokeStyle = ART_COLORS.ink;
         ctx.lineWidth = 3;
         ctx.fillStyle = '#1d140e';
-        ctx.fillRect(x - r * 0.1, y, r * 0.2, r * 1.2);
+        ctx.fillRect(x - r * 0.12, y, r * 0.24, r * 1.25);
         [[0, 0, 1, '#0d2219'], [-0.45, 0.2, 0.7, '#123024'], [0.45, 0.25, 0.68, '#0f281d'], [0, -0.35, 0.65, '#16392a']].forEach(([dx, dy, s, c]) => {
             ctx.fillStyle = c;
             ctx.beginPath();
@@ -178,408 +1092,30 @@ class ComicArtGenerator {
         ctx.fillStyle = '#1f2937';
         ctx.fillRect(x - 4, topY, 8, groundY - topY);
         ctx.strokeRect(x - 4, topY, 8, groundY - topY);
-        ctx.beginPath();
-        ctx.moveTo(x - 16, topY + 2);
-        ctx.lineTo(x + 16, topY + 2);
-        ctx.lineTo(x + 10, topY - 16);
-        ctx.lineTo(x - 10, topY - 16);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        const g = ctx.createRadialGradient(x, topY + 6, 2, x, topY + 6, 70);
+        inkPoly(ctx, [[x - 16, topY + 2], [x + 16, topY + 2], [x + 10, topY - 16], [x - 10, topY - 16]], '#1f2937', 3);
+        const g = ctx.createRadialGradient(x, topY + 6, 2, x, topY + 6, 75);
         g.addColorStop(0, 'rgba(255,236,170,0.9)');
-        g.addColorStop(0.2, 'rgba(255,220,140,0.35)');
+        g.addColorStop(0.25, 'rgba(255,220,140,0.35)');
         g.addColorStop(1, 'rgba(255,220,140,0)');
         ctx.fillStyle = g;
-        ctx.fillRect(x - 70, topY - 64, 140, 140);
+        ctx.fillRect(x - 75, topY - 70, 150, 150);
     }
 
     static ground(ctx, W, H, y, tint = '#1a2230') {
         const g = ctx.createLinearGradient(0, y, 0, H);
         g.addColorStop(0, tint);
-        g.addColorStop(1, '#0b0e14');
+        g.addColorStop(1, '#080b10');
         ctx.fillStyle = g;
         ctx.fillRect(0, y, W, H - y);
-        // 石板路
-        ctx.fillStyle = 'rgba(120,130,150,0.12)';
-        ctx.beginPath();
-        ctx.moveTo(0, y + 150);
-        ctx.lineTo(W, y + 120);
-        ctx.lineTo(W, H);
-        ctx.lineTo(0, H);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+        ctx.strokeStyle = 'rgba(0,0,0,0.32)';
         ctx.lineWidth = 2;
-        for (let i = 0; i < 9; i++) {
-            const yy = y + 160 + i * 30;
+        for (let i = 0; i < 10; i++) {
+            const yy = y + 60 + i * 34;
             ctx.beginPath();
             ctx.moveTo(0, yy);
-            ctx.lineTo(W, yy - 20);
+            ctx.lineTo(W, yy - 14);
             ctx.stroke();
         }
-    }
-
-    // 公園長椅（正面）：椅背兩條、椅面、兩組鐵椅腳；seatY = 椅面上緣
-    static bench(ctx, cx, seatY, len) {
-        const L = cx - len / 2;
-        const R = cx + len / 2;
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 3.5;
-        ctx.lineJoin = 'round';
-        // 椅腳（鐵）
-        ctx.fillStyle = ART_COLORS.iron;
-        [L + len * 0.1, R - len * 0.1].forEach(x => {
-            ctx.beginPath();
-            ctx.moveTo(x - 10, seatY - 78);
-            ctx.lineTo(x + 2, seatY - 78);
-            ctx.lineTo(x + 6, seatY + 80);
-            ctx.lineTo(x - 6, seatY + 80);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillRect(x - 22, seatY + 2, 40, 10);
-            ctx.strokeRect(x - 22, seatY + 2, 40, 10);
-        });
-        // 椅背
-        [seatY - 74, seatY - 46].forEach(y => {
-            ctx.fillStyle = ART_COLORS.wood;
-            ctx.fillRect(L, y, len, 18);
-            ctx.strokeRect(L, y, len, 18);
-            ctx.fillStyle = 'rgba(255,255,255,0.08)';
-            ctx.fillRect(L + 4, y + 3, len - 8, 4);
-        });
-        // 椅面（上表面 + 前緣）
-        ctx.fillStyle = ART_COLORS.woodLight;
-        ctx.beginPath();
-        ctx.moveTo(L + 8, seatY - 12);
-        ctx.lineTo(R - 8, seatY - 12);
-        ctx.lineTo(R, seatY);
-        ctx.lineTo(L, seatY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = ART_COLORS.wood;
-        ctx.fillRect(L, seatY, len, 12);
-        ctx.strokeRect(L, seatY, len, 12);
-    }
-
-    static limb(ctx, pts, w, color) {
-        ctx.save();
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = w + 5;
-        ctx.stroke();
-        ctx.strokeStyle = color;
-        ctx.lineWidth = w;
-        ctx.stroke();
-        ctx.restore();
-    }
-
-    static hand(ctx, x, y, r = 6, color = ART_COLORS.skin) {
-        ctx.fillStyle = color;
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-    }
-
-    // 阿睿的頭：臉朝 +x（rot 旋轉），mood = open / closed / smile
-    static ruiHead(ctx, x, y, r, rot, mood) {
-        const C = ART_COLORS;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(rot);
-        ctx.lineJoin = 'round';
-        ctx.fillStyle = C.hair;
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.9, -r * 0.3);
-        ctx.quadraticCurveTo(-r * 1.35, r * 0.9, -r * 0.55, r * 1.3);
-        ctx.lineTo(-r * 0.05, r * 0.55);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = C.skin;
-        ctx.strokeStyle = C.ink;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        // 鼻子
-        ctx.beginPath();
-        ctx.moveTo(r * 0.82, -r * 0.12);
-        ctx.lineTo(r * 1.18, r * 0.22);
-        ctx.lineTo(r * 0.84, r * 0.32);
-        ctx.fill();
-        ctx.stroke();
-        // 鬍渣
-        ctx.fillStyle = 'rgba(25,25,28,0.5)';
-        ctx.beginPath();
-        ctx.arc(r * 0.1, r * 0.15, r * 0.85, 0.02 * Math.PI, 0.7 * Math.PI);
-        ctx.lineTo(r * 0.15, r * 0.35);
-        ctx.closePath();
-        ctx.fill();
-        // 眉毛、眼睛
-        ctx.fillStyle = C.hair;
-        ctx.fillRect(r * 0.2, -r * 0.48, r * 0.52, r * 0.13);
-        ctx.strokeStyle = C.ink;
-        ctx.lineWidth = 2;
-        if (mood === 'open') {
-            ctx.fillStyle = '#fff';
-            ctx.beginPath(); ctx.ellipse(r * 0.48, -r * 0.16, r * 0.2, r * 0.13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = C.ink;
-            ctx.beginPath(); ctx.arc(r * 0.55, -r * 0.16, r * 0.08, 0, Math.PI * 2); ctx.fill();
-        } else {
-            ctx.beginPath();
-            ctx.arc(r * 0.48, -r * 0.22, r * 0.2, 0.15 * Math.PI, 0.85 * Math.PI);
-            ctx.stroke();
-        }
-        if (mood === 'smile') {
-            ctx.beginPath();
-            ctx.arc(r * 0.55, r * 0.42, r * 0.22, 0.1 * Math.PI, 0.9 * Math.PI);
-            ctx.stroke();
-        }
-        // 毛帽
-        ctx.fillStyle = C.beanie;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(-r * 0.05, -r * 0.25, r * 1.02, Math.PI * 0.98, Math.PI * 2.02);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = C.beanieRim;
-        ctx.fillRect(-r * 1.08, -r * 0.44, r * 2.12, r * 0.3);
-        ctx.strokeRect(-r * 1.08, -r * 0.44, r * 2.12, r * 0.3);
-        ctx.restore();
-    }
-
-    static boot(ctx, x, y, rot = 0) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(rot);
-        ctx.fillStyle = ART_COLORS.boot;
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(-10, -9, 28, 16, 5);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#2b1f17';
-        ctx.fillRect(-10, 4, 28, 3);
-        ctx.restore();
-    }
-
-    // 穿破襪子的腳（大字躺平時脫了鞋）
-    static sockFoot(ctx, x, y, rot = 0) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(rot);
-        ctx.fillStyle = ART_COLORS.sock;
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.ellipse(4, 0, 13, 8, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = ART_COLORS.skin;
-        ctx.beginPath();
-        ctx.arc(13, -1, 3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-    }
-
-    // 茄芷袋（紅白藍條紋尼龍袋）；x, y 為左上角
-    static bag(ctx, x, y, w, h) {
-        const colors = ['#b91c1c', '#f5f5f4', '#1d4ed8', '#f5f5f4'];
-        ctx.save();
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.ellipse(x + w * 0.3, y + 2, w * 0.16, h * 0.32, 0, Math.PI, Math.PI * 2);
-        ctx.ellipse(x + w * 0.7, y + 2, w * 0.16, h * 0.32, 0, Math.PI, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.roundRect(x, y, w, h, 4);
-        ctx.save();
-        ctx.clip();
-        const sw = w / 8;
-        for (let i = 0; i < 9; i++) {
-            ctx.fillStyle = colors[i % 4];
-            ctx.fillRect(x + i * sw, y, sw, h);
-        }
-        ctx.restore();
-        ctx.stroke();
-        ctx.restore();
-    }
-
-    // 撿來的香蕉紙箱；cx, cy 為中心
-    static cardboard(ctx, cx, cy, w, h, rot = 0, label = true) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(rot);
-        ctx.fillStyle = ART_COLORS.card;
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 2.5;
-        ctx.fillRect(-w / 2, -h / 2, w, h);
-        ctx.strokeRect(-w / 2, -h / 2, w, h);
-        ctx.strokeStyle = ART_COLORS.cardDark;
-        ctx.lineWidth = 1.5;
-        if (w > h) {
-            [-0.2, 0.25].forEach(t => {
-                ctx.beginPath(); ctx.moveTo(w * t, -h / 2 + 1); ctx.lineTo(w * t, h / 2 - 1); ctx.stroke();
-            });
-        } else {
-            ctx.beginPath(); ctx.moveTo(-w / 2 + 1, h * 0.1); ctx.lineTo(w / 2 - 1, h * 0.1); ctx.stroke();
-        }
-        if (label && Math.max(w, h) > 60 && Math.min(w, h) > 24) {
-            ctx.fillStyle = 'rgba(60,40,20,0.7)';
-            ctx.font = `900 ${Math.round(Math.min(w, h) * 0.24)}px ${FONT_SERIF}`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('台灣香蕉', 0, 0);
-        }
-        ctx.restore();
-    }
-
-    // ------------------------------------------------------------------
-    // 阿睿的四種姿勢（透明底；椅面在 y = 200，長椅 x 50 ~ 410）
-    // ------------------------------------------------------------------
-    static drawPose(ctx, pose) {
-        const C = ART_COLORS;
-        const A = ComicArtGenerator;
-        if (pose === 0) {
-            // 縮成一團：坐在椅子最左邊抱著膝蓋，家當都收好
-            A.cardboard(ctx, 300, 150, 40, 96, -0.14);
-            A.bag(ctx, 196, 166, 48, 34);
-            A.limb(ctx, [[118, 126], [150, 134], [160, 150]], 15, C.parka);
-            A.limb(ctx, [[106, 186], [118, 124]], 42, C.parka);
-            A.limb(ctx, [[110, 184], [156, 142]], 22, C.jeans);
-            A.limb(ctx, [[156, 142], [150, 190]], 20, C.jeans);
-            A.boot(ctx, 150, 194, 0);
-            A.limb(ctx, [[124, 128], [162, 142], [166, 160]], 15, C.parka);
-            A.hand(ctx, 166, 162);
-            A.ruiHead(ctx, 140, 100, 19, 0.55, 'closed');
-        } else if (pose === 1) {
-            // 坐著：紙箱墊在屁股下，茄芷袋放旁邊佔位
-            A.cardboard(ctx, 170, 196, 170, 8);
-            A.bag(ctx, 266, 160, 52, 40);
-            A.limb(ctx, [[148, 118], [166, 152], [198, 172]], 15, C.parka);
-            A.limb(ctx, [[150, 188], [148, 112]], 42, C.parka);
-            A.limb(ctx, [[150, 190], [212, 192]], 22, C.jeans);
-            A.limb(ctx, [[212, 192], [216, 266]], 20, C.jeans);
-            A.boot(ctx, 220, 272, 0);
-            A.limb(ctx, [[150, 118], [176, 156], [208, 178]], 15, C.parka);
-            A.hand(ctx, 210, 180);
-            A.ruiHead(ctx, 152, 82, 19, 0, 'open');
-        } else if (pose === 2) {
-            // 半躺：靠著椅子扶手、腳伸直，紙箱鋪了大半張椅子
-            A.cardboard(ctx, 210, 197, 310, 9);
-            A.bag(ctx, 370, 252, 46, 36);
-            A.limb(ctx, [[110, 150], [86, 112], [66, 124]], 15, C.parka);
-            A.limb(ctx, [[190, 186], [106, 152]], 40, C.parka);
-            A.limb(ctx, [[190, 188], [268, 180]], 22, C.jeans);
-            A.limb(ctx, [[268, 180], [344, 186]], 20, C.jeans);
-            A.boot(ctx, 352, 178, -Math.PI / 2);
-            A.limb(ctx, [[112, 156], [144, 176], [176, 182]], 15, C.parka);
-            A.hand(ctx, 178, 182);
-            A.ruiHead(ctx, 78, 132, 19, -1.0, 'closed');
-        } else {
-            // 大字躺平：紙箱鋪滿整張椅子還超出去、鞋子脫了、茄芷袋當枕頭、插一塊「有人」的牌子
-            A.cardboard(ctx, 236, 286, 440, 8);
-            A.cardboard(ctx, 230, 198, 430, 10);
-            A.boot(ctx, 316, 274, 0);
-            A.boot(ctx, 350, 278, 0.12);
-            ctx.strokeStyle = C.ink;
-            ctx.lineWidth = 4;
-            ctx.beginPath(); ctx.moveTo(440, 196); ctx.lineTo(440, 128); ctx.stroke();
-            A.cardboard(ctx, 440, 112, 42, 34, 0.08);
-            ctx.fillStyle = '#7f1d1d';
-            ctx.font = `900 15px ${FONT_SERIF}`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('有人', 440, 113);
-            A.bag(ctx, 22, 168, 58, 32);
-            A.limb(ctx, [[110, 176], [92, 140], [64, 136]], 15, C.parka);
-            A.limb(ctx, [[240, 186], [112, 180]], 40, C.parka);
-            A.limb(ctx, [[240, 186], [322, 178]], 22, C.jeans);
-            A.limb(ctx, [[322, 178], [398, 186]], 20, C.jeans);
-            A.sockFoot(ctx, 404, 180, -Math.PI / 2);
-            A.limb(ctx, [[124, 184], [130, 228], [120, 264]], 15, C.parka);
-            A.hand(ctx, 120, 268);
-            A.ruiHead(ctx, 76, 166, 19, -Math.PI / 2 + 0.1, 'smile');
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // 公園的地標
-    // ------------------------------------------------------------------
-    static pavilion(ctx, x, y, w) {
-        // 涼亭：綠瓦屋頂 + 紅柱；(x, y) = 屋簷左下角
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 3;
-        ctx.fillStyle = '#7f1d1d';
-        [0.12, 0.88].forEach(t => {
-            ctx.fillRect(x + w * t - 7, y, 14, 130);
-            ctx.strokeRect(x + w * t - 7, y, 14, 130);
-        });
-        ctx.fillStyle = '#14532d';
-        ctx.beginPath();
-        ctx.moveTo(x - 20, y + 4);
-        ctx.quadraticCurveTo(x + w * 0.2, y - 14, x + w * 0.5, y - 70);
-        ctx.quadraticCurveTo(x + w * 0.8, y - 14, x + w + 20, y + 4);
-        ctx.quadraticCurveTo(x + w * 0.5, y - 8, x - 20, y + 4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-        for (let i = 1; i < 8; i++) {
-            ctx.beginPath();
-            ctx.moveTo(x + w * 0.5, y - 66);
-            ctx.lineTo(x - 10 + (w + 20) * i / 8, y);
-            ctx.stroke();
-        }
-    }
-
-    static slide(ctx, x, y) {
-        // 溜滑梯：(x, y) = 平台左下角
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 3;
-        ctx.fillStyle = '#1e3a8a';
-        ctx.fillRect(x, y - 10, 70, 12);
-        ctx.strokeRect(x, y - 10, 70, 12);
-        ctx.fillStyle = '#374151';
-        [x + 4, x + 60].forEach(px => { ctx.fillRect(px, y, 8, 120); ctx.strokeRect(px, y, 8, 120); });
-        ctx.fillStyle = '#d97706';
-        ctx.beginPath();
-        ctx.moveTo(x + 66, y - 6);
-        ctx.quadraticCurveTo(x + 140, y + 40, x + 170, y + 116);
-        ctx.lineTo(x + 150, y + 122);
-        ctx.quadraticCurveTo(x + 124, y + 56, x + 64, y + 8);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.lineWidth = 2.5;
-        for (let i = 0; i < 6; i++) {
-            const yy = y + 12 + i * 18;
-            ctx.beginPath(); ctx.moveTo(x - 30 + i * 4, yy); ctx.lineTo(x + 4, yy); ctx.stroke();
-        }
-        ctx.beginPath(); ctx.moveTo(x - 6, y - 4); ctx.lineTo(x - 34, y + 118); ctx.stroke();
-    }
-
-    static building(ctx, x, y, w, h, wall) {
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 3;
-        ctx.fillStyle = wall;
-        ctx.fillRect(x, y, w, h);
-        ctx.strokeRect(x, y, w, h);
-        ctx.fillStyle = '#111827';
-        ctx.fillRect(x - 8, y - 12, w + 16, 14);
-        ctx.strokeRect(x - 8, y - 12, w + 16, 14);
     }
 
     static signBoard(ctx, x, y, w, h, text, bg, fg, size) {
@@ -603,613 +1139,121 @@ class ComicArtGenerator {
         ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
 
-    // 土地公廟（正面）：cx = 中心，y = 屋脊高度，w = 寬
     static temple(ctx, cx, y, w) {
         const L = cx - w / 2;
         ctx.strokeStyle = ART_COLORS.ink;
         ctx.lineWidth = 3;
-        // 牆
         ctx.fillStyle = '#7f1d1d';
         ctx.fillRect(L + w * 0.12, y + 60, w * 0.76, 120);
         ctx.strokeRect(L + w * 0.12, y + 60, w * 0.76, 120);
-        // 門內神龕的暖光
-        ComicArtGenerator.warmGlow(ctx, cx, y + 130, 70, '255,190,90', 0.55);
+        ComicArtGenerator.warmGlow(ctx, cx, y + 130, 75, '255,190,90', 0.55);
         ctx.fillStyle = '#3b0a0a';
         ctx.fillRect(cx - w * 0.13, y + 92, w * 0.26, 88);
         ctx.strokeRect(cx - w * 0.13, y + 92, w * 0.26, 88);
-        ctx.fillStyle = '#fbbf24';
-        ctx.beginPath(); ctx.arc(cx, y + 138, 9, 0, Math.PI * 2); ctx.fill();
-        // 台階
-        ctx.fillStyle = '#4b5563';
-        ctx.fillRect(L, y + 180, w, 16);
-        ctx.strokeRect(L, y + 180, w, 16);
-        // 燕尾屋頂
         ctx.fillStyle = '#9a3412';
-        ctx.beginPath();
-        ctx.moveTo(L - 10, y + 64);
-        ctx.lineTo(L + w * 0.08, y + 22);
-        ctx.lineTo(L + w * 0.92, y + 22);
-        ctx.lineTo(L + w + 10, y + 64);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#7c2d12';
-        ctx.beginPath();
-        ctx.moveTo(L + w * 0.04, y + 22);
-        ctx.quadraticCurveTo(L - w * 0.02, y - 14, L - w * 0.06, y - 30);
-        ctx.quadraticCurveTo(L + w * 0.1, y + 4, L + w * 0.2, y + 4);
-        ctx.lineTo(L + w * 0.8, y + 4);
-        ctx.quadraticCurveTo(L + w * 0.9, y + 4, L + w * 1.06, y - 30);
-        ctx.quadraticCurveTo(L + w * 1.02, y - 14, L + w * 0.96, y + 22);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        // 匾額
+        inkPoly(ctx, [[L - 10, y + 64], [L + w * 0.08, y + 22], [L + w * 0.92, y + 22], [L + w + 10, y + 64]], '#9a3412', 3);
         ComicArtGenerator.signBoard(ctx, cx - 46, y + 66, 92, 22, '福德正神', '#111827', '#fbbf24', 14);
     }
 
-    // 燈籠；(x, y) = 中心
     static lantern(ctx, x, y, w, h) {
         ctx.strokeStyle = ART_COLORS.ink;
         ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.moveTo(x, y - h / 2 - 40); ctx.lineTo(x, y - h / 2); ctx.stroke();
-        ComicArtGenerator.warmGlow(ctx, x, y, w * 1.6, '255,90,60', 0.4);
+        ctx.beginPath(); ctx.moveTo(x, y - h / 2 - 36); ctx.lineTo(x, y - h / 2); ctx.stroke();
+        ComicArtGenerator.warmGlow(ctx, x, y, w * 1.6, '255,90,60', 0.42);
         ctx.fillStyle = '#dc2626';
-        ctx.beginPath();
-        ctx.ellipse(x, y, w / 2, h / 2, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(x, y, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#facc15';
-        ctx.fillRect(x - w * 0.32, y - h / 2 - 2, w * 0.64, 6);
-        ctx.fillRect(x - w * 0.32, y + h / 2 - 4, w * 0.64, 6);
-        ctx.fillStyle = '#fde68a';
-        ctx.font = `900 ${Math.round(w * 0.45)}px ${FONT_SERIF}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('福', x, y + 1);
+        ctx.fillRect(x - w * 0.32, y - h / 2 - 2, w * 0.64, 5);
+        ctx.fillRect(x - w * 0.32, y + h / 2 - 3, w * 0.64, 5);
     }
 
-    // 供品桌：橘子、罐頭、綠色乖乖
-    static offerings(ctx, x, y, w) {
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 2.5;
-        ctx.fillStyle = '#7f1d1d';
-        ctx.fillRect(x, y, w, 14);
-        ctx.strokeRect(x, y, w, 14);
-        ctx.fillRect(x + 8, y + 14, 8, 46);
-        ctx.fillRect(x + w - 16, y + 14, 8, 46);
-        [[0.15, '#f97316'], [0.27, '#fb923c'], [0.21, '#f97316']].forEach(([t, c], i) => {
-            ctx.fillStyle = c;
-            ctx.beginPath();
-            ctx.arc(x + w * t, y - 8 - (i === 2 ? 12 : 0), 9, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-        });
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(x + w * 0.45, y - 22, 14, 22);
-        ctx.strokeRect(x + w * 0.45, y - 22, 14, 22);
-        ctx.fillStyle = '#16a34a';
-        ctx.beginPath();
-        ctx.roundRect(x + w * 0.65, y - 30, 26, 30, 4);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#facc15';
-        ctx.font = `900 9px ${FONT_SERIF}`;
-        ctx.textAlign = 'center';
-        ctx.fillText('乖乖', x + w * 0.65 + 13, y - 14);
-    }
-
-    // ------------------------------------------------------------------
-    // 各位子的遊戲背景
-    // ------------------------------------------------------------------
     static drawSpotBackdrop(ctx, W, H, spot) {
         const A = ComicArtGenerator;
-        const horizon = 540;
+        const horizon = 560;
         A.nightSky(ctx, W, horizon, 11);
-        A.moon(ctx, ART_FX.stage.moon.x, ART_FX.stage.moon.y, 24);
         A.city(ctx, W, horizon, 5);
-        A.tree(ctx, 150, 470, 56);
-        A.tree(ctx, 500, 486, 64);
+        A.tree(ctx, 130, 480, 62);
+        A.tree(ctx, 488, 492, 68);
         A.ground(ctx, W, H, horizon, spot.prop === 'pavilion' ? '#15261c' : '#1a2230');
-
-        if (spot.prop === 'pavilion') {
-            A.pavilion(ctx, 320, 440, 180);
-            ctx.fillStyle = 'rgba(0,0,0,0.75)';
-            const r = A.rng(4);
-            for (let i = 0; i < 26; i++) ctx.fillRect(110 + r() * 300, 470 + r() * 120, 2, 2);  // 蚊子
-        } else if (spot.prop === 'slide') {
-            A.slide(ctx, 330, 440);
-        } else if (spot.prop === 'toilet') {
-            A.building(ctx, 330, 392, 210, 178, '#334155');
-            A.warmGlow(ctx, 430, 510, 90, '254,249,195', 0.35);
-            ctx.fillStyle = '#fef9c3';
-            ctx.fillRect(404, 470, 52, 100);
-            ctx.strokeRect(404, 470, 52, 100);
-            A.signBoard(ctx, 396, 412, 70, 30, 'W.C.', '#1d4ed8', '#ffffff', 18);
-            A.signBoard(ctx, 480, 470, 40, 40, '🔌', '#e5e7eb', '#111', 22);
-        } else if (spot.prop === 'office') {
-            A.building(ctx, 290, 372, 250, 198, '#3f3f46');
-            A.warmGlow(ctx, 340, 450, 90, '254,240,170', 0.4);
-            ctx.fillStyle = '#fde68a';
-            ctx.fillRect(306, 420, 70, 56);
-            ctx.strokeRect(306, 420, 70, 56);
-            ctx.beginPath(); ctx.moveTo(341, 420); ctx.lineTo(341, 476); ctx.stroke();
-            A.signBoard(ctx, 404, 392, 96, 30, '管理室', '#f5f5f4', '#111827', 17);
-            ctx.fillStyle = '#4b5563';
-            ctx.fillRect(126, 486, 6, 80);
-            A.signBoard(ctx, 92, 452, 76, 36, '禁止躺臥', '#fef2f2', '#b91c1c', 15);
-        } else if (spot.prop === 'temple') {
-            // 屋簷在頭頂、兩根紅柱夾著長椅、後面是廟牆和供品桌
-            ctx.fillStyle = '#7f1d1d';
-            ctx.fillRect(40, 380, 420, 190);
-            ctx.strokeStyle = ART_COLORS.ink;
-            ctx.lineWidth = 3;
-            ctx.strokeRect(40, 380, 420, 190);
-            A.warmGlow(ctx, 250, 470, 160, '255,190,90', 0.35);
-            A.offerings(ctx, 330, 520, 110);
-            ctx.fillStyle = '#991b1b';
-            [[8, 330], [472, 330]].forEach(([x, y]) => {
-                ctx.fillRect(x, y, 30, 420);
-                ctx.strokeRect(x, y, 30, 420);
-            });
-            ctx.fillStyle = '#431407';
-            ctx.beginPath();
-            ctx.moveTo(-10, 290);
-            ctx.lineTo(W + 10, 290);
-            ctx.lineTo(W + 10, 345);
-            ctx.quadraticCurveTo(W / 2, 330, -10, 345);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-            ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-            for (let x = 0; x < W; x += 22) {
-                ctx.beginPath(); ctx.moveTo(x, 292); ctx.lineTo(x + 6, 338); ctx.stroke();
-            }
-            A.lantern(ctx, 128, 404, 34, 44);
-            A.lantern(ctx, 372, 404, 34, 44);
+        if (spot.prop === 'temple') {
+            A.temple(ctx, 270, 340, 300);
+            A.lantern(ctx, 190, 440, 28, 36);
+            A.lantern(ctx, 350, 440, 28, 36);
         }
-
-        A.lampPost(ctx, ART_FX.stage.lamp.x, ART_FX.stage.lamp.y, 740);
-        A.bench(ctx, BENCH.x, BENCH.seatY, BENCH.len);
-        ComicArtGenerator.applyComicFinish(ctx, W, H);
+        A.lampPost(ctx, 56, 330, 720);
+        A.applyComicFinish(ctx, W, H);
     }
 
-    // ------------------------------------------------------------------
-    // 封面 / 劇情 / 地圖
-    // ------------------------------------------------------------------
     static drawCover(ctx, W, H) {
         const A = ComicArtGenerator;
-        A.nightSky(ctx, W, 470, 21);
-        A.moon(ctx, ART_FX.img0.moon.x, ART_FX.img0.moon.y, 32);
-        A.city(ctx, W, 440, 9);
-        A.tree(ctx, 60, 360, 70);
-        A.tree(ctx, 490, 380, 70);
-        A.ground(ctx, W, H, 440, '#1a2230');
-        A.temple(ctx, 270, 230, 300);
-        A.lantern(ctx, ART_FX.img0.lanterns[0].x, ART_FX.img0.lanterns[0].y, 24, 32);
-        A.lantern(ctx, ART_FX.img0.lanterns[1].x, ART_FX.img0.lanterns[1].y, 24, 32);
-        // C 位的金光
-        A.warmGlow(ctx, 270, 450, 190, '255,200,90', 0.4);
-        // 紙箱哥躲在樹後偷看
-        ctx.save();
-        ctx.translate(16, 330);
-        ctx.scale(0.9, 0.9);
-        NPC_SPRITES.boxbro.draw(ctx);
-        ctx.restore();
-        A.tree(ctx, 40, 520, 52);
-        // 長椅 + 大字躺平的阿睿
+        A.nightSky(ctx, W, 480, 21);
+        A.city(ctx, W, 460, 9);
+        A.tree(ctx, 64, 370, 72);
+        A.ground(ctx, W, H, 460, '#1a2230');
+        A.temple(ctx, 330, 210, 260);
         const s = 300 / BENCH.len;
-        A.bench(ctx, 270, ART_FX.img0.bench.y, 300);
+        A.drawDetailedBench(ctx, 260, 540, 300, 'back');
         ctx.save();
-        ctx.translate(270 - (POSE_SPRITE.w / 2) * s, ART_FX.img0.bench.y - POSE_SPRITE.seatY * s);
+        ctx.translate(260 - (POSE_SPRITE.w / 2) * s, 540 - POSE_SPRITE.seatY * s);
         ctx.scale(s, s);
         A.drawPose(ctx, 3);
         ctx.restore();
-        // 右邊照過來的手電筒
-        const b = ART_FX.img0.beam;
-        const g = ctx.createLinearGradient(b.x, b.y, 280, 450);
-        g.addColorStop(0, 'rgba(255,248,210,0.55)');
-        g.addColorStop(1, 'rgba(255,248,210,0.05)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(b.x, b.y - 4);
-        ctx.lineTo(220, 400);
-        ctx.lineTo(300, 540);
-        ctx.lineTo(b.x, b.y + 6);
-        ctx.closePath();
-        ctx.fill();
-        ComicArtGenerator.applyComicFinish(ctx, W, H);
+        A.drawDetailedBench(ctx, 260, 540, 300, 'front');
+        A.applyComicFinish(ctx, W, H);
     }
 
-    // 阿土伯留在 C 位長椅上的紙箱：「給撐到天亮的人」；cx, cy 為中心
-    static farewellNote(ctx, cx, cy, rot = 0) {
-        ComicArtGenerator.cardboard(ctx, cx, cy, 116, 62, rot, false);
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(rot);
-        ctx.fillStyle = 'rgba(40,24,10,0.92)';
-        ctx.font = `900 17px ${FONT_SERIF}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('給撐到', -6, -12);
-        ctx.fillText('天亮的人', 4, 13);
-        ctx.restore();
-    }
-
-    // 女兒騎機車載阿土伯離開（往右騎）；x = 車子中心，y = 地面
-    static scooter(ctx, x, y) {
-        const A = ComicArtGenerator;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.lineJoin = 'round';
-        // 速度線
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-        ctx.lineWidth = 3;
-        for (let i = 0; i < 4; i++) {
-            ctx.beginPath();
-            ctx.moveTo(-160 - i * 10, -70 + i * 16);
-            ctx.lineTo(-104 - i * 6, -70 + i * 16);
-            ctx.stroke();
-        }
-        ctx.strokeStyle = ART_COLORS.ink;
-        // 輪子
-        [-48, 46].forEach(wx => {
-            ctx.fillStyle = '#111';
-            ctx.beginPath(); ctx.arc(wx, -16, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#6b7280';
-            ctx.beginPath(); ctx.arc(wx, -16, 6, 0, Math.PI * 2); ctx.fill();
-        });
-        // 車身、座墊、車頭
-        ctx.fillStyle = '#e5e7eb';
-        ctx.beginPath();
-        ctx.moveTo(-70, -30); ctx.lineTo(-20, -30); ctx.lineTo(10, -22); ctx.lineTo(30, -60);
-        ctx.lineTo(44, -60); ctx.lineTo(56, -20); ctx.lineTo(60, -14); ctx.lineTo(-62, -14);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#1f2937';
-        ctx.beginPath(); ctx.roundRect(-74, -44, 72, 14, 6); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#e5e7eb';
-        ctx.beginPath(); ctx.roundRect(34, -84, 16, 28, 4); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(-80, -42, 8, 9);
-        ctx.strokeRect(-80, -42, 8, 9);
-        // 後座的阿土伯：白汗衫、白髮，回頭揮手，茄芷袋掛在另一隻手上
-        A.bag(ctx, -98, -74, 28, 24);
-        A.limb(ctx, [[-58, -46], [-30, -44], [-28, -20]], 12, '#4b5563');
-        A.limb(ctx, [[-58, -44], [-54, -96]], 26, '#e5e7eb');
-        A.limb(ctx, [[-62, -88], [-78, -70], [-86, -66]], 9, '#e5e7eb');
-        A.limb(ctx, [[-60, -92], [-86, -118], [-84, -146]], 9, '#e5e7eb');
-        A.hand(ctx, -84, -150, 5, '#d4a07c');
-        ctx.fillStyle = '#d4a07c';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.arc(-54, -112, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#f5f5f4';
-        ctx.beginPath(); ctx.arc(-58, -116, 9, Math.PI * 0.6, Math.PI * 1.5); ctx.fill();
-        ctx.beginPath(); ctx.arc(-58, -110, 5, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
-        // 騎車的女兒：紫外套、粉紅安全帽
-        A.limb(ctx, [[-22, -46], [8, -44], [14, -18]], 12, '#1f2937');
-        A.limb(ctx, [[-22, -44], [-12, -98]], 24, '#7c3aed');
-        A.limb(ctx, [[-12, -92], [14, -82], [30, -90]], 9, '#7c3aed');
-        A.hand(ctx, 31, -91, 4, '#d8a888');
-        ctx.fillStyle = '#d8a888';
-        ctx.beginPath(); ctx.arc(-8, -114, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#f472b6';
-        ctx.beginPath(); ctx.arc(-9, -117, 14, Math.PI * 0.92, Math.PI * 2.08); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.restore();
-    }
-
-    // 阿睿的背影（舉手道別）；(x, y) = 頭的中心
-    static ruiBack(ctx, x, y) {
-        const A = ComicArtGenerator;
-        const C = ART_COLORS;
-        A.limb(ctx, [[x - 30, y + 72], [x - 52, y + 140], [x - 54, y + 190]], 20, C.parka);
-        A.bag(ctx, x - 92, y + 118, 60, 46);
-        A.limb(ctx, [[x, y + 220], [x, y + 66]], 84, C.parka);
-        A.limb(ctx, [[x + 28, y + 70], [x + 70, y + 30], [x + 84, y - 18]], 20, C.parka);
-        A.hand(ctx, x + 85, y - 24, 9);
-        ctx.strokeStyle = C.ink;
-        ctx.lineWidth = 3;
-        ctx.fillStyle = C.hair;
-        ctx.beginPath();
-        ctx.moveTo(x - 30, y);
-        ctx.lineTo(x - 26, y + 52);
-        ctx.quadraticCurveTo(x, y + 62, x + 26, y + 52);
-        ctx.lineTo(x + 30, y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath(); ctx.arc(x, y, 30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = C.beanie;
-        ctx.beginPath(); ctx.arc(x, y - 8, 31, Math.PI * 0.98, Math.PI * 2.02); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = C.beanieRim;
-        ctx.fillRect(x - 33, y - 14, 66, 12);
-        ctx.strokeRect(x - 33, y - 14, 66, 12);
-    }
-
-    // 劇情二：阿土伯坐女兒的機車離開，C 位長椅上只留一張紙箱，阿睿在路邊揮手
     static drawFarewell(ctx, W, H) {
         const A = ComicArtGenerator;
-        const sky = ctx.createLinearGradient(0, 0, 0, 470);
-        sky.addColorStop(0, '#12162e');
-        sky.addColorStop(0.55, '#4a2350');
-        sky.addColorStop(1, '#b4532a');
-        ctx.fillStyle = sky;
-        ctx.fillRect(0, 0, W, 470);
-        A.city(ctx, W, 470, 23);
-        A.tree(ctx, 470, 400, 64);
-        A.ground(ctx, W, H, 446, '#1d2230');
-        A.temple(ctx, 190, 250, 240);
-        ART_FX.img1.lanterns.forEach(l => A.lantern(ctx, l.x, l.y, l.w, l.h));
-        A.warmGlow(ctx, 190, 500, 150, '255,200,90', 0.3);
-        A.bench(ctx, 190, 520, 260);
-        A.farewellNote(ctx, 190, 488, -0.05);
-        // 馬路
-        ctx.fillStyle = '#1b1f29';
-        ctx.fillRect(0, 600, W, 110);
-        ctx.fillStyle = '#9ca3af';
-        ctx.fillRect(0, 598, W, 5);
-        ctx.fillStyle = 'rgba(250,204,21,0.7)';
-        for (let x = 0; x < W; x += 46) ctx.fillRect(x, 654, 26, 4);
-        A.scooter(ctx, 444, 694);
-        A.ruiBack(ctx, 104, 640);
+        A.nightSky(ctx, W, 480, 23);
+        A.city(ctx, W, 480, 23);
+        A.ground(ctx, W, H, 460, '#1d2230');
+        A.temple(ctx, 190, 260, 230);
+        A.drawDetailedBench(ctx, 220, 560, 260, 'all');
+        A.cardboard(ctx, 220, 548, 96, 46, -0.05, false);
         A.applyComicFinish(ctx, W, H);
     }
 
-    // 劇情三：寒流夜，全公園都盯著那張空出來的 C 位（做成電視新聞的寒流特報畫面）
     static drawColdNight(ctx, W, H) {
         const A = ComicArtGenerator;
-        A.nightSky(ctx, W, 600, 31);
-        A.tree(ctx, 270, 470, 90);
-        // 石板地
-        ctx.fillStyle = '#2a2f38';
-        ctx.fillRect(0, 560, W, H - 560);
-        ctx.strokeStyle = 'rgba(0,0,0,0.4)';
-        ctx.lineWidth = 2;
-        for (let i = 0; i < 8; i++) {
-            ctx.beginPath(); ctx.moveTo(0, 600 + i * 48); ctx.lineTo(W, 600 + i * 48); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(W / 2 + (i - 4) * 40, 560); ctx.lineTo(W / 2 + (i - 4) * 140, H); ctx.stroke();
-        }
-        // 後面的廟牆 + 石窗：窗裡有兩雙眼睛在偷看
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 3;
-        ctx.fillStyle = '#7f1d1d';
-        ctx.fillRect(60, 300, 420, 270);
-        ctx.strokeRect(60, 300, 420, 270);
-        ctx.fillStyle = '#1a0505';
-        ctx.beginPath(); ctx.arc(270, 420, 56, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        [[246, 404], [290, 438]].forEach(([ex, ey]) => {
-            [0, 16].forEach(dx => {
-                ctx.fillStyle = '#f5f5f4';
-                ctx.beginPath(); ctx.ellipse(ex + dx, ey, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#111';
-                ctx.beginPath(); ctx.arc(ex + dx + 1, ey + 1, 2, 0, Math.PI * 2); ctx.fill();
-            });
-        });
-        ctx.strokeStyle = '#b45309';
-        for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(270 + i * 20, 368); ctx.lineTo(270 + i * 20, 472); ctx.stroke(); }
-        A.offerings(ctx, 350, 500, 120);
-        // 紙箱哥躲在左邊柱子後、廣場舞阿姨躲在右邊柱子後
-        ctx.save();
-        ctx.translate(10, 470);
-        NPC_SPRITES.boxbro.draw(ctx);
-        ctx.restore();
-        ctx.save();
-        ctx.translate(536, 470);
-        ctx.scale(-1, 1);
-        NPC_SPRITES.auntie.draw(ctx);
-        ctx.restore();
-        // 柱子
-        ctx.fillStyle = '#991b1b';
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 3;
-        [[24, 220], [480, 220]].forEach(([x, y]) => {
-            ctx.fillRect(x, y, 40, 620);
-            ctx.strokeRect(x, y, 40, 620);
-        });
-        // 屋簷
-        ctx.fillStyle = '#431407';
-        ctx.beginPath();
-        ctx.moveTo(-10, 0);
-        ctx.lineTo(W + 10, 0);
-        ctx.lineTo(W + 10, 250);
-        ctx.quadraticCurveTo(W / 2, 205, -10, 250);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-        for (let x = -40; x < W + 40; x += 26) {
-            ctx.beginPath(); ctx.moveTo(W / 2 + (x - W / 2) * 0.4, 0); ctx.lineTo(x, 236); ctx.stroke();
-        }
-        A.signBoard(ctx, 200, 244, 140, 34, '福德正神', '#111827', '#fbbf24', 20);
-        ART_FX.img3.lanterns.forEach(l => A.lantern(ctx, l.x, l.y, 52, 66));
-        // 空出來的 C 位：只剩阿土伯留下的紙箱
-        A.warmGlow(ctx, 270, 612, 230, '255,200,90', 0.4);
-        A.bench(ctx, 270, 612, 380);
-        A.farewellNote(ctx, 270, 580, 0.04);
-        // 電視新聞的寒流特報：右上角台標 + 下方跑馬燈
-        A.signBoard(ctx, W - 200, 22, 58, 32, 'LIVE', '#dc2626', '#ffffff', 16);
-        A.signBoard(ctx, W - 142, 22, 124, 32, '寒流特報 8°C', '#0f172a', '#ffffff', 15);
-        ctx.fillStyle = '#0b2a6b';
-        ctx.fillRect(0, 722, W, 36);
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.strokeRect(-2, 722, W + 4, 36);
-        A.signBoard(ctx, 0, 722, 66, 36, '快訊', '#facc15', '#111827', 17);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = `700 15px ${FONT_SERIF}`;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('寒流今晚報到｜平地低溫 8 度｜各地公園長椅一位難求', 78, 741);
+        A.nightSky(ctx, W, 580, 31);
+        A.ground(ctx, W, H, 560);
+        A.temple(ctx, 270, 280, 340);
+        A.drawDetailedBench(ctx, 270, 625, 350, 'all');
+        A.cardboard(ctx, 270, 612, 110, 52, 0.04, false);
         A.applyComicFinish(ctx, W, H);
     }
 
-    // 劇情四：阿睿拉筋暖身，遠處的紙箱哥也在暖身
     static drawWarmup(ctx, W, H) {
         const A = ComicArtGenerator;
-        const C = ART_COLORS;
         A.nightSky(ctx, W, 560, 41);
-        A.moon(ctx, 110, 180, 26);
         A.city(ctx, W, 560, 17);
-        A.tree(ctx, 50, 520, 60);
         A.ground(ctx, W, H, 560);
-        A.lampPost(ctx, ART_FX.img4.lamp.x, ART_FX.img4.lamp.y, 760);
-        A.bench(ctx, 230, 640, 360);
-        // 遠處的紙箱哥：也在暖身，還「哼」了一聲
-        ctx.save();
-        ctx.translate(410, 530);
-        ctx.scale(0.64, 0.64);
-        NPC_SPRITES.boxbro.draw(ctx);
-        ctx.restore();
-        ctx.save();
-        ctx.translate(500, 548);
-        ctx.rotate(0.12);
-        ctx.font = `900 24px ${FONT_SERIF}`;
-        ctx.textAlign = 'center';
-        ctx.lineWidth = 6;
-        ctx.strokeStyle = '#000';
-        ctx.strokeText('哼！', 0, 0);
-        ctx.fillStyle = '#e5e7eb';
-        ctx.fillText('哼！', 0, 0);
-        ctx.restore();
-        A.bag(ctx, 30, 700, 84, 58);
-        // 阿睿側彎拉筋，紙箱夾在腋下
-        A.limb(ctx, [[206, 700], [168, 800], [160, 870]], 26, C.jeans);
-        A.limb(ctx, [[222, 700], [262, 800], [278, 870]], 26, C.jeans);
-        A.limb(ctx, [[214, 706], [244, 556]], 76, C.parka);
-        A.cardboard(ctx, 320, 640, 54, 104, 0.18);
-        A.limb(ctx, [[252, 568], [300, 612], [296, 652]], 22, C.parka);
-        A.hand(ctx, 294, 656, 10);
-        A.ruiHead(ctx, 262, 506, 32, 0.4, 'open');
-        A.limb(ctx, [[230, 556], [192, 468], [250, 418]], 22, C.parka);
-        A.hand(ctx, 254, 414, 10);
-        A.warmGlow(ctx, 318, 540, 26, '230,240,250', 0.5);
-        // 喀啦！
-        ctx.save();
-        ctx.translate(366, 590);
-        ctx.rotate(-0.15);
-        ctx.font = `900 30px ${FONT_SERIF}`;
-        ctx.textAlign = 'center';
-        ctx.lineWidth = 8;
-        ctx.strokeStyle = '#000';
-        ctx.strokeText('喀啦！', 0, 0);
-        ctx.fillStyle = '#facc15';
-        ctx.fillText('喀啦！', 0, 0);
-        ctx.restore();
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 3;
-        [[-0.9, 0], [-0.4, 0], [0.1, 0]].forEach(([a]) => {
-            ctx.beginPath();
-            ctx.moveTo(226 + Math.cos(a) * 46, 640 + Math.sin(a) * 46);
-            ctx.lineTo(226 + Math.cos(a) * 66, 640 + Math.sin(a) * 66);
-            ctx.stroke();
-        });
+        A.lampPost(ctx, 360, 150, 740);
+        A.drawDetailedBench(ctx, 200, 640, 280, 'all');
         A.applyComicFinish(ctx, W, H);
     }
 
     static drawParkMap(ctx, W, H) {
         const A = ComicArtGenerator;
-        // 草地
         ctx.fillStyle = '#10251b';
         ctx.fillRect(0, 0, W, H);
-        const r = A.rng(17);
-        for (let i = 0; i < 260; i++) {
-            ctx.fillStyle = r() < 0.5 ? 'rgba(30,70,45,0.5)' : 'rgba(8,20,14,0.5)';
-            ctx.beginPath();
-            ctx.arc(r() * W, r() * H, 4 + r() * 14, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        // 公園外的馬路和大樓
-        ctx.fillStyle = '#0c1018';
-        ctx.fillRect(0, 0, W, 150);
-        A.city(ctx, W, 96, 13);
-        ctx.fillStyle = '#1b2029';
-        ctx.fillRect(0, 96, W, 44);
-        ctx.fillStyle = 'rgba(250,204,21,0.6)';
-        for (let x = 10; x < W; x += 40) ctx.fillRect(x, 117, 22, 3);
-        ctx.fillStyle = '#374151';
-        for (let x = 0; x < W; x += 14) ctx.fillRect(x, 144, 8, 8);
-
-        // 步道：從中間的土地公廟（C 位）連到四個角落
         const center = PARK_SPOTS[4].mapPos;
-        const paths = [[118, 292], [418, 262], [428, 478], [122, 508], [272, 640], [272, 170]];
-        [['#2b3038', 34], ['#454b55', 24]].forEach(([c, w]) => {
-            ctx.strokeStyle = c;
-            ctx.lineWidth = w;
-            ctx.lineCap = 'round';
-            paths.forEach(([x, y]) => {
-                ctx.beginPath();
-                ctx.moveTo(center.x, center.y);
-                ctx.quadraticCurveTo((center.x + x) / 2 + (y - center.y) * 0.25, (center.y + y) / 2, x, y);
-                ctx.stroke();
-            });
+        ctx.strokeStyle = '#3f4652';
+        ctx.lineWidth = 24;
+        ctx.lineCap = 'round';
+        PARK_SPOTS.forEach(sp => {
             ctx.beginPath();
-            ctx.ellipse(center.x, center.y, 70, 52, 0, 0, Math.PI * 2);
+            ctx.moveTo(center.x, center.y);
+            ctx.lineTo(sp.mapPos.x, sp.mapPos.y);
             ctx.stroke();
         });
-        // 池塘
-        ctx.fillStyle = '#0c2a3d';
-        ctx.strokeStyle = ART_COLORS.ink;
-        ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.ellipse(470, 372, 56, 34, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = 'rgba(147,197,253,0.4)';
-        ctx.beginPath(); ctx.ellipse(462, 366, 28, 10, -0.2, 0, Math.PI); ctx.stroke();
-        // 樹
-        [[40, 200, 26], [210, 230, 22], [340, 200, 24], [500, 190, 26], [40, 400, 28], [200, 560, 24], [350, 580, 26],
-            [500, 600, 28], [60, 620, 26], [180, 380, 18], [370, 430, 18]].forEach(([x, y, rr]) => {
-            ctx.fillStyle = 'rgba(0,0,0,0.4)';
-            ctx.beginPath(); ctx.ellipse(x + 6, y + 8, rr, rr * 0.7, 0, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#163a2a';
-            ctx.strokeStyle = ART_COLORS.ink;
-            ctx.lineWidth = 2.5;
-            ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = 'rgba(80,140,90,0.35)';
-            ctx.beginPath(); ctx.arc(x - rr * 0.3, y - rr * 0.3, rr * 0.4, 0, Math.PI * 2); ctx.fill();
-        });
-
-        // 地標（俯視的小圖）
-        ctx.save();
-        ctx.translate(118, 238); ctx.scale(0.42, 0.42);
-        A.pavilion(ctx, -90, 40, 180);
-        ctx.restore();
-        ctx.save();
-        ctx.translate(380, 160); ctx.scale(0.5, 0.5);
-        A.slide(ctx, 0, 60);
-        ctx.restore();
-        A.building(ctx, 410, 404, 76, 50, '#334155');
-        A.signBoard(ctx, 422, 414, 52, 20, 'W.C.', '#1d4ed8', '#fff', 12);
-        A.building(ctx, 66, 434, 92, 52, '#3f3f46');
-        ctx.fillStyle = '#fde68a';
-        ctx.fillRect(74, 448, 24, 18);
-        A.signBoard(ctx, 102, 446, 48, 18, '管理室', '#f5f5f4', '#111', 10);
-        A.warmGlow(ctx, center.x, center.y - 20, 110, '255,200,90', 0.35);
-        ctx.save();
-        ctx.translate(center.x, center.y - 76); ctx.scale(0.36, 0.36);
-        A.temple(ctx, 0, 0, 300);
-        ctx.restore();
-
-        // 每個位子的長椅
-        PARK_SPOTS.forEach(spot => {
-            const { x, y } = spot.mapPos;
-            ctx.fillStyle = ART_COLORS.woodLight;
-            ctx.strokeStyle = ART_COLORS.ink;
-            ctx.lineWidth = 2.5;
-            ctx.fillRect(x - 20, y - 6, 40, 12);
-            ctx.strokeRect(x - 20, y - 6, 40, 12);
-        });
-        // 路燈
-        ART_FX.img2.lamps.forEach(l => {
-            A.warmGlow(ctx, l.x, l.y, 36, '255,236,170', 0.45);
-            ctx.fillStyle = '#fef3c7';
-            ctx.beginPath(); ctx.arc(l.x, l.y, 4, 0, Math.PI * 2); ctx.fill();
-        });
-        // 夜色
-        ctx.fillStyle = 'rgba(5,8,20,0.35)';
-        ctx.fillRect(0, 0, W, H);
-        ComicArtGenerator.applyComicFinish(ctx, W, H);
+        A.temple(ctx, center.x, center.y - 80, 120);
+        A.applyComicFinish(ctx, W, H);
     }
 
     static applyComicFinish(ctx, W, H) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+        ctx.strokeStyle = 'rgba(0,0,0,0.22)';
         ctx.lineWidth = 1;
         for (let i = 0; i < 120; i++) {
             const x = (i * 37) % W;
@@ -1221,7 +1265,7 @@ class ComicArtGenerator {
         }
         const vig = ctx.createRadialGradient(W / 2, H / 2, W * 0.35, W / 2, H / 2, H * 0.65);
         vig.addColorStop(0, 'rgba(0,0,0,0)');
-        vig.addColorStop(1, 'rgba(4,6,10,0.6)');
+        vig.addColorStop(1, 'rgba(4,6,10,0.62)');
         ctx.fillStyle = vig;
         ctx.fillRect(0, 0, W, H);
         ctx.restore();
@@ -1230,217 +1274,442 @@ class ComicArtGenerator {
 
 /**
  * ============================================================================
- * 公園裡的路人（140x240，腳底在 y = 236、臉朝右；從右邊進場時左右翻轉）
+ * 八種台式漫畫公園人物（優先使用 images/npc-*.png 的 440x530 手繪去背圖，ART_RES=2 下邏輯尺寸 220x265）
  * ============================================================================
  */
-const NPC_SIZE = { w: 140, h: 240 };
+const NPC_SIZE = { w: 220, h: 265 };
 
-// 站著的人：o = { skin, top, bottom, shoes, hipY, shoulderY, headY, backArm, frontArm, legs }
-function npcPerson(ctx, o) {
-    const A = ComicArtGenerator;
-    const hipY = o.hipY ?? 150;
-    const shoulderY = o.shoulderY ?? 88;
-    const headY = o.headY ?? 60;
-    const legs = o.legs ?? [[[62, hipY], [58, 230]], [[78, hipY], [84, 230]]];
-    if (o.backArm) A.limb(ctx, o.backArm, 13, o.top);
-    legs.forEach(pts => A.limb(ctx, pts, 15, o.bottom));
-    ctx.fillStyle = o.shoes ?? '#111';
+function npcGroundShadow(ctx, cx = 78, y = 240, rx = 38, ry = 8) {
+    const g = ctx.createRadialGradient(cx, y, 4, cx, y, rx);
+    g.addColorStop(0, 'rgba(0,0,0,0.62)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(cx, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+function npcComicHead(ctx, x, y, r, opts = {}) {
+    ctx.save();
+    ctx.translate(x, y);
+    // 脖子
+    inkPoly(ctx, [[-r * 0.35, r * 0.6], [r * 0.25, r * 0.6], [r * 0.22, r * 1.08], [-r * 0.38, r * 1.08]], opts.skinDark || '#ad7d5e', 2.1);
+    // 立體臉型
+    inkPoly(ctx, [
+        [-r * 0.78, -r * 0.55],
+        [r * 0.76, -r * 0.55],
+        [r * 0.9, r * 0.05],
+        [r * 0.82, r * 0.58],
+        [r * 0.42, r * 0.96],
+        [-r * 0.22, r * 0.94],
+        [-r * 0.76, r * 0.48]
+    ], opts.skin || '#d9a988', 2.4);
+    // 鼻子
+    inkPoly(ctx, [[r * 0.74, -r * 0.14], [r * 1.14, r * 0.18], [r * 0.78, r * 0.28]], opts.skin || '#d9a988', 2.0);
+    // 眉毛與眼神
+    ctx.fillStyle = opts.browColor || '#18181b';
+    ctx.save();
+    ctx.translate(r * 0.44, -r * 0.34);
+    ctx.rotate(opts.stern ? 0.22 : -0.05);
+    ctx.fillRect(-r * 0.26, -2.2, r * 0.52, 3.8);
+    ctx.restore();
+
+    ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = ART_COLORS.ink;
-    ctx.lineWidth = 2;
-    legs.forEach(pts => {
-        const [fx, fy] = pts[pts.length - 1];
-        ctx.beginPath(); ctx.ellipse(fx + 5, fy + 2, 11, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    });
-    A.limb(ctx, [[70, hipY + 2], [70, shoulderY]], o.bodyW ?? 38, o.top);
-    if (o.frontArm) {
-        A.limb(ctx, o.frontArm, 13, o.top);
-        const [hx, hy] = o.frontArm[o.frontArm.length - 1];
-        A.hand(ctx, hx, hy, 5, o.skin);
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(r * 0.45, -r * 0.12, r * 0.2, r * 0.13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(r * 0.52, -r * 0.12, r * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 嘴巴表情
+    if (opts.mouth === 'shout') {
+        inkPoly(ctx, [[r * 0.36, r * 0.46], [r * 0.74, r * 0.44], [r * 0.68, r * 0.7], [r * 0.38, r * 0.66]], '#450a0a', 1.8);
+    } else if (opts.mouth === 'smile') {
+        inkFold(ctx, [[r * 0.34, r * 0.48], [r * 0.55, r * 0.6], [r * 0.74, r * 0.46]], 1.9, 0.9);
+    } else {
+        inkFold(ctx, [[r * 0.36, r * 0.54], [r * 0.72, r * 0.48]], 1.9, 0.9);
     }
-    ctx.fillStyle = o.skin;
-    ctx.strokeStyle = ART_COLORS.ink;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(72, headY, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(86, headY - 2); ctx.lineTo(93, headY + 6); ctx.lineTo(86, headY + 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = ART_COLORS.ink;
-    ctx.beginPath(); ctx.arc(80, headY - 3, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+}
+
+function npcComicBody(ctx, o) {
+    const A = ComicArtGenerator;
+    const hipY = o.hipY ?? 152;
+    const shY = o.shoulderY ?? 86;
+    const cx = o.cx ?? 74;
+    const legs = o.legs ?? [[[cx - 10, hipY], [cx - 14, 232]], [[cx + 10, hipY], [cx + 16, 232]]];
+
+    if (o.backArm) {
+        A.sculptedSegment(ctx, o.backArm[0], o.backArm[1], 17, 15, o.topDark || o.top, '#0f172a');
+        A.sculptedSegment(ctx, o.backArm[1], o.backArm[2], 15, 12, o.topDark || o.top, '#0f172a');
+    }
+
+    // 雙腿與鞋子
+    legs.forEach((pts, idx) => {
+        const c1 = idx === 0 ? (o.bottomDark || o.bottom) : o.bottom;
+        const mid = pts.length === 3 ? pts[1] : [(pts[0][0] + pts[1][0]) / 2 + 2, (pts[0][1] + pts[1][1]) / 2];
+        const end = pts[pts.length - 1];
+        A.sculptedSegment(ctx, pts[0], mid, 20, 17, c1, '#090d14');
+        A.sculptedSegment(ctx, mid, end, 17, 14, c1, '#090d14');
+        if (o.slippers) {
+            // 台灣經典藍白拖
+            inkPoly(ctx, [[end[0] - 8, end[1] + 2], [end[0] + 16, end[1] + 2], [end[0] + 17, end[1] + 7], [end[0] - 8, end[1] + 7]], '#eff6ff', 2);
+            inkPoly(ctx, [[end[0] + 1, end[1] - 3], [end[0] + 11, end[1] - 2], [end[0] + 12, end[1] + 4], [end[0] + 1, end[1] + 4]], '#1d4ed8', 1.8);
+        } else {
+            inkPoly(ctx, [[end[0] - 9, end[1] - 3], [end[0] + 15, end[1] - 1], [end[0] + 17, end[1] + 6], [end[0] - 9, end[1] + 6]], o.shoes ?? '#18181b', 2.2);
+        }
+    });
+
+    // 雕塑外套／上衣軀幹
+    const bw = (o.bodyW ?? 44) / 2;
+    inkPoly(ctx, [
+        [cx - bw - 2, shY + 2],
+        [cx + bw, shY],
+        [cx + bw + 4, hipY + 4],
+        [cx - bw - 4, hipY + 4]
+    ], o.top, 2.7, { x: cx - bw, y: shY + 22, w: bw * 2, h: hipY - shY - 18, step: 5.5, alpha: 0.22 });
 }
 
 const NPC_SPRITES = {
-    // 巡守員：鴨舌帽、螢光背心，手電筒往前照（光束起點 beam）
+    // 1. 巡守員：深藍防風外套 + 螢光反光背心 + 巡守帽 + 戰術強光手電筒（beam 對齊手繪圖手電筒燈頭）
     patrol: {
-        beam: { x: 136, y: 104 },
+        beam: { x: 188, y: 65 },
         draw(ctx) {
-            npcPerson(ctx, {
-                skin: '#d6a585', top: '#1e3a5f', bottom: '#172033',
-                backArm: [[64, 92], [52, 130], [56, 160]],
-                frontArm: [[74, 92], [100, 104], [116, 104]]
+            const A = ComicArtGenerator;
+            npcGroundShadow(ctx, 76, 240, 38, 8);
+            npcComicBody(ctx, {
+                top: '#1e3a5f', topDark: '#132640', bottom: '#172033', bottomDark: '#0f1624',
+                backArm: [[66, 92], [52, 126], [56, 158]]
             });
-            ComicArtGenerator.limb(ctx, [[70, 146], [70, 96]], 30, '#bef264');
-            ctx.fillStyle = '#e5e7eb';
-            ctx.fillRect(56, 112, 28, 5);
-            ctx.fillRect(56, 128, 28, 5);
-            ctx.fillStyle = '#1e3a5f';
+            // 螢光黃反光背心 + 3M 銀白反光條
+            inkPoly(ctx, [[54, 88], [94, 88], [97, 150], [52, 150]], '#a3e635', 2.4);
+            inkPoly(ctx, [[68, 88], [80, 88], [76, 112]], '#1e3a5f', 2);
+            ctx.fillStyle = '#f1f5f9';
             ctx.strokeStyle = ART_COLORS.ink;
-            ctx.lineWidth = 2.5;
-            ctx.beginPath(); ctx.arc(72, 52, 17, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke();
-            ctx.fillRect(72, 48, 26, 6);
-            ctx.strokeRect(72, 48, 26, 6);
-            ctx.fillStyle = '#111';
-            ctx.save();
-            ctx.translate(116, 104);
-            ctx.fillRect(0, -6, 18, 12);
-            ctx.strokeRect(0, -6, 18, 12);
-            ctx.fillStyle = '#fef9c3';
-            ctx.fillRect(16, -7, 5, 14);
-            ctx.restore();
+            ctx.lineWidth = 1.4;
+            ctx.fillRect(54, 118, 41, 7); ctx.strokeRect(54, 118, 41, 7);
+            ctx.fillRect(53, 134, 43, 7); ctx.strokeRect(53, 134, 43, 7);
+
+            npcComicHead(ctx, 75, 58, 17, { skin: '#d6a483', stern: true, mouth: 'shout' });
+            // 巡守鴨舌帽 + 帽徽
+            inkPoly(ctx, [[56, 50], [60, 36], [86, 36], [93, 49]], '#172554', 2.4);
+            inkPoly(ctx, [[76, 46], [106, 48], [104, 53], [76, 51]], '#0f172a', 2.2);
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath(); ctx.arc(82, 43, 3.2, 0, Math.PI * 2); ctx.fill();
+
+            // 前手舉強光手電筒
+            A.sculptedSegment(ctx, [76, 94], [102, 106], 17, 15, '#1e3a5f', '#12243d');
+            A.sculptedSegment(ctx, [102, 106], [122, 106], 15, 13, '#1e3a5f', '#12243d');
+            A.hand(ctx, 124, 106, 5.5);
+            inkPoly(ctx, [[120, 100], [142, 98], [146, 96], [146, 116], [142, 114], [120, 112]], '#18181b', 2.3);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(143, 98, 4, 16);
         }
     },
-    // 廣場舞阿姨：燙捲髮、花上衣、拉著卡拉 OK 音響推車
+
+    // 2. 公園管理員：卡其公務背心、粗框眼鏡、銀哨子、手電筒（beam 對齊手繪圖手電筒燈頭）
+    manager: {
+        beam: { x: 188, y: 65 },
+        draw(ctx) {
+            const A = ComicArtGenerator;
+            npcGroundShadow(ctx, 76, 240, 38, 8);
+            npcComicBody(ctx, {
+                top: '#cbd5e1', topDark: '#94a3b8', bottom: '#334155', bottomDark: '#1e293b',
+                backArm: [[66, 92], [48, 120], [56, 144]]
+            });
+            // 卡其多口袋管理背心 + 吊牌哨子
+            inkPoly(ctx, [[53, 88], [95, 88], [98, 152], [51, 152]], '#a8997c', 2.4);
+            inkPoly(ctx, [[58, 124], [72, 124], [72, 142], [58, 142]], '#8c7d62', 1.7);
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(68, 88); ctx.lineTo(78, 118); ctx.stroke();
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath(); ctx.arc(79, 120, 3.5, 0, Math.PI * 2); ctx.fill();
+
+            // 左手夾巡查紀錄板
+            inkPoly(ctx, [[36, 112], [62, 108], [66, 146], [40, 150]], '#7c4a27', 2.2);
+            inkPoly(ctx, [[40, 116], [59, 113], [62, 142], [43, 145]], '#f8fafc', 1.4);
+
+            npcComicHead(ctx, 75, 58, 17, { skin: '#dbb092', stern: true, mouth: 'shout' });
+            // 分線油頭與粗框眼鏡
+            inkPoly(ctx, [[56, 52], [58, 38], [84, 37], [91, 47], [66, 46]], '#1f2937', 2.2);
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2.2;
+            ctx.strokeRect(76, 50, 13, 9);
+            ctx.beginPath(); ctx.moveTo(66, 53); ctx.lineTo(76, 53); ctx.stroke();
+
+            // 右手拿手電筒照人
+            A.sculptedSegment(ctx, [78, 94], [102, 110], 16, 14, '#cbd5e1', '#94a3b8');
+            A.sculptedSegment(ctx, [102, 110], [122, 112], 14, 12, '#d6a483', '#ad7d5e');
+            A.hand(ctx, 124, 112, 5.2);
+            inkPoly(ctx, [[120, 107], [142, 105], [142, 119], [120, 117]], '#27272a', 2.2);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(140, 106, 4, 12);
+        }
+    },
+
+    // 3. 廣場舞阿姨：蓬鬆捲捲頭、台灣阿嬤桃紅碎花背心、拉著發光重低音卡拉 OK 音響車
     auntie: {
         draw(ctx) {
-            ctx.strokeStyle = ART_COLORS.ink;
-            ctx.lineWidth = 2.5;
-            ctx.fillStyle = '#27272a';
-            ctx.beginPath(); ctx.roundRect(100, 170, 36, 52, 4); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#52525b';
-            [184, 206].forEach(y => { ctx.beginPath(); ctx.arc(118, y, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
-            ctx.fillStyle = '#111';
-            [[106, 228], [130, 228]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); });
-            ctx.beginPath(); ctx.moveTo(104, 172); ctx.lineTo(98, 128); ctx.stroke();
-            npcPerson(ctx, {
-                skin: '#e0b090', top: '#db2777', bottom: '#18181b',
-                backArm: [[64, 92], [44, 76], [36, 56]],
-                frontArm: [[74, 94], [90, 118], [98, 128]]
+            const A = ComicArtGenerator;
+            npcGroundShadow(ctx, 90, 240, 52, 9);
+            // 拉桿重低音音響推車
+            ctx.strokeStyle = '#3f3f46';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath(); ctx.moveTo(110, 168); ctx.lineTo(102, 126); ctx.stroke();
+            inkPoly(ctx, [[104, 164], [146, 164], [148, 228], [102, 228]], '#27272a', 2.6);
+            // LED 霓虹喇叭單體
+            [[125, 182, 10, '#ec4899'], [125, 208, 13, '#38bdf8']].forEach(([sx, sy, sr, neon]) => {
+                ctx.fillStyle = '#09090b';
+                ctx.strokeStyle = neon;
+                ctx.lineWidth = 2.4;
+                ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#52525b';
+                ctx.beginPath(); ctx.arc(sx, sy, sr * 0.4, 0, Math.PI * 2); ctx.fill();
             });
-            ctx.fillStyle = 'rgba(255,255,255,0.75)';
-            [[62, 104], [78, 120], [64, 134], [76, 98]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); });
-            ctx.fillStyle = '#3b1d2e';
+            [[110, 232], [140, 232]].forEach(([wx, wy]) => {
+                ctx.fillStyle = '#111827';
+                ctx.beginPath(); ctx.arc(wx, wy, 6.5, 0, Math.PI * 2); ctx.fill();
+            });
+
+            npcComicBody(ctx, {
+                cx: 68, bodyW: 46,
+                top: '#be185d', topDark: '#831843', bottom: '#18181b', bottomDark: '#09090b', shoes: '#dc2626',
+                backArm: [[58, 92], [38, 74], [30, 54]]
+            });
+            // 碎花圖騰與珍珠項鍊
+            ctx.fillStyle = '#fbcfe8';
+            [[56, 104], [76, 108], [64, 124], [80, 132], [54, 138]].forEach(([fx, fy]) => {
+                ctx.beginPath(); ctx.arc(fx, fy, 3.5, 0, Math.PI * 2); ctx.fill();
+            });
+
+            npcComicHead(ctx, 69, 60, 16.5, { skin: '#e2b294', mouth: 'smile' });
+            // 蓬鬆大媽燙捲頭
+            ctx.fillStyle = '#291720';
             ctx.strokeStyle = ART_COLORS.ink;
-            [[58, 50], [68, 42], [80, 44], [60, 62], [86, 52]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
-            ctx.fillStyle = '#fde68a';
-            ctx.font = `900 18px ${FONT_SERIF}`;
-            ctx.fillText('♪', 122, 156);
+            ctx.lineWidth = 2.2;
+            [[52, 54, 10], [55, 43, 10], [67, 38, 11], [80, 41, 10], [86, 51, 9], [50, 66, 9]].forEach(([hx, hy, hr]) => {
+                ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            });
+
+            // 前手拉音響拉桿 + 飄出音符
+            A.sculptedSegment(ctx, [72, 94], [88, 114], 15, 13, '#be185d', '#831843');
+            A.sculptedSegment(ctx, [88, 114], [102, 126], 13, 11, '#e2b294', '#b88769');
+            A.hand(ctx, 102, 126, 5, 0, '#e2b294');
+            ctx.fillStyle = '#fde047';
+            ctx.strokeStyle = ART_COLORS.ink;
+            ctx.lineWidth = 3;
+            ctx.font = `900 20px ${FONT_SERIF}`;
+            ctx.strokeText('♫', 124, 152);
+            ctx.fillText('♫', 124, 152);
         }
     },
-    // 宿敵紙箱哥：背上一大疊紙箱、紅毛帽、大鬍子
+
+    // 4. 宿敵紙箱哥：背後綁著比人還高的三層紙箱山、破舊咖啡大衣、紅毛帽與濃密絡腮鬍
     boxbro: {
         draw(ctx) {
             const A = ComicArtGenerator;
-            A.cardboard(ctx, 42, 128, 48, 52, -0.05);
-            A.cardboard(ctx, 40, 82, 44, 44, 0.06);
-            A.cardboard(ctx, 44, 44, 36, 34, -0.08);
-            npcPerson(ctx, {
-                skin: '#c99a7a', top: '#6b4f2a', bottom: '#2f3b2b',
-                backArm: [[64, 92], [56, 126], [62, 156]],
-                frontArm: [[76, 94], [92, 126], [96, 150]]
+            npcGroundShadow(ctx, 74, 240, 44, 9);
+            // 背後高聳的戰利品紙箱塔 + 麻繩綑綁
+            A.cardboard(ctx, 40, 132, 56, 58, -0.06, true);
+            A.cardboard(ctx, 38, 78, 52, 50, 0.05, true);
+            A.cardboard(ctx, 42, 34, 44, 38, -0.09, false);
+
+            npcComicBody(ctx, {
+                cx: 80, bodyW: 48,
+                top: '#6b4c2b', topDark: '#452f19', bottom: '#293325', bottomDark: '#192017', shoes: '#3f2a1d',
+                backArm: [[72, 94], [62, 128], [68, 156]]
             });
-            ctx.fillStyle = '#1c1917';
-            ctx.beginPath(); ctx.arc(76, 70, 13, 0.1 * Math.PI, 0.95 * Math.PI); ctx.fill();
-            ctx.fillStyle = '#b91c1c';
-            ctx.strokeStyle = ART_COLORS.ink;
-            ctx.lineWidth = 2.5;
-            ctx.beginPath(); ctx.arc(72, 54, 17, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+            // 肩背麻繩
+            ctx.strokeStyle = '#d6b887';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(56, 92); ctx.lineTo(98, 140);
+            ctx.moveTo(14, 80); ctx.lineTo(64, 84);
+            ctx.moveTo(14, 134); ctx.lineTo(62, 134);
+            ctx.stroke();
+            patchedSquare(ctx, 74, 124, 15, 16, 0.1, '#4a3520');
+
+            npcComicHead(ctx, 82, 60, 17, { skin: '#c89674', stern: true });
+            // 濃密大絡腮鬍與紅色舊毛帽
+            inkPoly(ctx, [[68, 62], [99, 60], [96, 78], [82, 84], [68, 76]], '#1c1917', 2);
+            inkPoly(ctx, [[63, 52], [67, 36], [92, 37], [99, 52]], '#b91c1c', 2.4);
+            inkPoly(ctx, [[61, 48], [101, 49], [100, 56], [61, 55]], '#7f1d1d', 2.2);
+
+            A.sculptedSegment(ctx, [84, 96], [102, 126], 17, 15, '#6b4c2b', '#452f19');
+            A.sculptedSegment(ctx, [102, 126], [112, 148], 15, 13, '#6b4c2b', '#452f19');
+            A.hand(ctx, 113, 150, 5.5, 0, '#3f3f46'); // 露指手套
         }
     },
-    // 鴿王阿伯：汗衫短褲拖鞋，手上一袋飼料，腳邊一群鴿子
+
+    // 5. 鴿王阿伯：白色吊嘎汗衫、卡其短褲、台灣藍白拖、提飼料袋撒米、腳邊肥嘟嘟鴿子群
     pigeons: {
         draw(ctx) {
-            npcPerson(ctx, {
-                skin: '#d4a07c', top: '#e5e7eb', bottom: '#a3895f', shoes: '#1d4ed8',
-                hipY: 158, shoulderY: 104, headY: 80, bodyW: 34,
-                legs: [[[63, 158], [60, 230]], [[77, 158], [82, 230]]],
-                backArm: [[64, 106], [44, 92], [36, 76]],
-                frontArm: [[74, 108], [92, 132], [102, 146]]
+            const A = ComicArtGenerator;
+            npcGroundShadow(ctx, 86, 240, 52, 8);
+            npcComicBody(ctx, {
+                cx: 68, hipY: 160, shoulderY: 100, bodyW: 40,
+                top: '#f5f5f4', topDark: '#d6d3d1', bottom: '#a3895f', bottomDark: '#786240',
+                slippers: true,
+                legs: [[[60, 160], [58, 196], [56, 232]], [[76, 160], [82, 196], [84, 232]]],
+                backArm: [[60, 104], [42, 90], [34, 76]]
             });
-            ctx.fillStyle = '#f5f5f4';
-            ctx.strokeStyle = ART_COLORS.ink;
-            ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.roundRect(96, 144, 18, 22, 3); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#d6d3d1';
-            ctx.beginPath(); ctx.arc(60, 76, 7, 0, Math.PI * 2); ctx.fill();
-            [[104, 222], [124, 214], [116, 232], [132, 228], [96, 206]].forEach(([x, y], i) => {
-                ctx.fillStyle = i % 2 ? '#6b7280' : '#9ca3af';
-                ctx.beginPath(); ctx.ellipse(x, y, 9, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-                ctx.beginPath(); ctx.arc(x + 8, y - 5, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            // 吊嘎領口露出皮膚
+            inkPoly(ctx, [[62, 100], [78, 100], [75, 116], [65, 114]], '#d4a07c', 1.8);
+
+            npcComicHead(ctx, 70, 74, 16.5, { skin: '#d4a07c', browColor: '#9ca3af', mouth: 'smile' });
+            // 地中海灰白髮
+            inkPoly(ctx, [[52, 68], [54, 78], [64, 80], [62, 66]], '#d6d3d1', 1.8);
+
+            // 前手拿紅白塑膠袋撒金黃飼料米粒
+            A.sculptedSegment(ctx, [72, 106], [92, 130], 14, 12, '#d4a07c', '#a87958');
+            A.sculptedSegment(ctx, [92, 130], [108, 144], 12, 10, '#d4a07c', '#a87958');
+            inkPoly(ctx, [[100, 144], [122, 142], [125, 168], [98, 168]], '#fef2f2', 2);
+            ctx.fillStyle = '#facc15';
+            [[126, 158], [134, 170], [122, 180], [138, 188], [116, 194]].forEach(([gx, gy]) => {
+                ctx.beginPath(); ctx.arc(gx, gy, 2, 0, Math.PI * 2); ctx.fill();
+            });
+
+            // 肥鴿子大軍（灰羽、紫綠頸環、橘紅嘴與小腳）
+            [[106, 226, 1], [130, 218, 0.92], [142, 232, 1.05], [92, 214, 0.85]].forEach(([px, py, ps], idx) => {
+                ctx.save();
+                ctx.translate(px, py);
+                ctx.scale(ps, ps);
+                inkPoly(ctx, [[-11, 2], [-6, -7], [6, -6], [11, 1], [4, 7], [-9, 6]], idx % 2 ? '#64748b' : '#94a3b8', 2);
+                ctx.fillStyle = '#10b981';
+                ctx.fillRect(4, -7, 5, 4);
+                ctx.fillStyle = '#94a3b8';
+                ctx.strokeStyle = ART_COLORS.ink;
+                ctx.lineWidth = 1.8;
+                ctx.beginPath(); ctx.arc(8, -9, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                inkPoly(ctx, [[12, -10], [17, -8], [12, -7]], '#f97316', 1.4);
+                ctx.restore();
             });
         }
     },
-    // 找暗處的情侶：手牽手，頭上一顆愛心
+
+    // 6. 找暗處的情侶：共用一條紅圍巾貼緊緊的年輕情侶 + 臉紅愛心
     couple: {
         draw(ctx) {
+            npcGroundShadow(ctx, 80, 240, 48, 9);
+            // 女生（粉紅針織外套 + 長黑髮）
             ctx.save();
-            ctx.translate(-22, 30);
-            ctx.scale(0.86, 0.86);
-            npcPerson(ctx, {
-                skin: '#e8b996', top: '#f472b6', bottom: '#1f2937',
-                backArm: [[64, 92], [56, 126], [60, 152]],
-                frontArm: [[76, 94], [96, 126], [112, 140]]
-            });
-            ctx.fillStyle = '#1c1917';
-            ctx.beginPath(); ctx.arc(66, 58, 18, Math.PI * 0.9, Math.PI * 2.05); ctx.lineTo(52, 100); ctx.closePath(); ctx.fill();
-            ctx.restore();
-            ctx.save();
-            ctx.translate(26, 22);
+            ctx.translate(-16, 22);
             ctx.scale(0.9, 0.9);
-            npcPerson(ctx, {
-                skin: '#d8a888', top: '#2563eb', bottom: '#111827',
-                backArm: [[64, 92], [50, 126], [48, 140]],
-                frontArm: [[76, 94], [86, 128], [88, 152]]
+            npcComicBody(ctx, {
+                cx: 72, bodyW: 40,
+                top: '#ec4899', topDark: '#be185d', bottom: '#1e293b', bottomDark: '#0f172a'
             });
-            ctx.fillStyle = '#111827';
-            ctx.strokeStyle = ART_COLORS.ink;
-            ctx.lineWidth = 2.5;
-            ctx.beginPath(); ctx.arc(72, 52, 17, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+            npcComicHead(ctx, 73, 58, 16, { skin: '#ecc2a6', mouth: 'smile' });
+            inkPoly(ctx, [[54, 52], [58, 36], [84, 38], [88, 52], [72, 48], [62, 92], [50, 88]], '#18181b', 2.2);
             ctx.restore();
-            ctx.fillStyle = '#f472b6';
-            ctx.font = `900 26px ${FONT_SERIF}`;
-            ctx.fillText('♥', 58, 30);
+
+            // 男生（深藍連帽外套 + 棒球帽，手摟肩膀）
+            ctx.save();
+            ctx.translate(24, 14);
+            ctx.scale(0.94, 0.94);
+            npcComicBody(ctx, {
+                cx: 72, bodyW: 44,
+                top: '#2563eb', topDark: '#1d4ed8', bottom: '#0f172a', bottomDark: '#020617',
+                backArm: [[60, 92], [36, 96], [24, 102]]
+            });
+            npcComicHead(ctx, 74, 58, 16.5, { skin: '#d9a988', mouth: 'smile' });
+            inkPoly(ctx, [[56, 48], [60, 35], [86, 36], [92, 48]], '#111827', 2.2);
+            inkPoly(ctx, [[76, 45], [102, 47], [100, 51], [76, 49]], '#111827', 2);
+            ComicArtGenerator.sculptedSegment(ctx, [78, 94], [92, 128], 16, 14, '#2563eb', '#1e40af');
+            ctx.restore();
+
+            // 共圍的紅色保暖長圍巾與愛心
+            inkPoly(ctx, [[40, 82], [108, 76], [110, 90], [96, 118], [84, 116], [92, 90], [42, 94]], '#dc2626', 2.3);
+            ctx.fillStyle = '#f43f5e';
+            ctx.strokeStyle = ART_COLORS.ink;
+            ctx.lineWidth = 3;
+            ctx.font = `900 24px ${FONT_SERIF}`;
+            ctx.strokeText('♥', 68, 30);
+            ctx.fillText('♥', 68, 30);
         }
     },
-    // 醉漢：歪一邊、臉紅、拎著酒瓶
+
+    // 7. 醉漢：領帶綁額頭、白襯衫敞開歪斜搖晃、滿臉通紅高舉綠色金牌台啤玻璃瓶
     drunk: {
         draw(ctx) {
+            const A = ComicArtGenerator;
+            npcGroundShadow(ctx, 78, 240, 40, 8);
             ctx.save();
-            ctx.translate(70, 236);
-            ctx.rotate(0.14);
-            ctx.translate(-70, -236);
-            npcPerson(ctx, {
-                skin: '#e08a7a', top: '#d6d3d1', bottom: '#4b5563',
-                backArm: [[64, 92], [40, 110], [30, 100]],
-                frontArm: [[76, 94], [104, 86], [114, 70]]
+            ctx.translate(74, 236);
+            ctx.rotate(0.13);
+            ctx.translate(-74, -236);
+            npcComicBody(ctx, {
+                cx: 74, bodyW: 44,
+                top: '#f1f5f9', topDark: '#cbd5e1', bottom: '#374151', bottomDark: '#1f2937',
+                legs: [[[64, 152], [52, 194], [58, 232]], [[84, 152], [96, 192], [88, 232]]],
+                backArm: [[64, 92], [42, 112], [32, 102]]
             });
-            ctx.fillStyle = '#15803d';
-            ctx.strokeStyle = ART_COLORS.ink;
-            ctx.lineWidth = 2;
+            // 襯衫下擺外露皺摺
+            inkPoly(ctx, [[54, 146], [94, 148], [98, 164], [66, 158]], '#e2e8f0', 2);
+
+            npcComicHead(ctx, 75, 58, 17, { skin: '#e69583', mouth: 'shout' });
+            // 醉醺醺紅臉頰 + 額頭綁紅領帶
+            ctx.fillStyle = 'rgba(220,38,38,0.52)';
+            ctx.beginPath(); ctx.arc(84, 62, 6.5, 0, Math.PI * 2); ctx.fill();
+            inkPoly(ctx, [[56, 48], [59, 36], [86, 37], [91, 48]], '#18181b', 2.2);
+            inkPoly(ctx, [[55, 45], [94, 46], [94, 52], [55, 51]], '#dc2626', 2);
+            inkPoly(ctx, [[55, 48], [38, 56], [42, 63], [57, 52]], '#dc2626', 1.8);
+
+            // 高舉綠色台灣啤酒瓶
+            A.sculptedSegment(ctx, [80, 94], [108, 84], 16, 14, '#f1f5f9', '#cbd5e1');
+            A.sculptedSegment(ctx, [108, 84], [122, 66], 14, 12, '#e69583', '#b87060');
+            A.hand(ctx, 123, 64, 5.2, 0, '#e69583');
             ctx.save();
-            ctx.translate(114, 66);
-            ctx.rotate(-0.5);
-            ctx.fillRect(-6, -26, 12, 30);
-            ctx.strokeRect(-6, -26, 12, 30);
-            ctx.fillRect(-3, -36, 6, 10);
+            ctx.translate(124, 58);
+            ctx.rotate(-0.42);
+            inkPoly(ctx, [[-7, -24], [7, -24], [7, 8], [-7, 8]], '#15803d', 2.2);
+            inkPoly(ctx, [[-3.5, -38], [3.5, -38], [4.5, -24], [-4.5, -24]], '#166534', 2);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(-5, -14, 10, 11);
             ctx.restore();
-            ctx.fillStyle = 'rgba(220,38,38,0.5)';
-            ctx.beginPath(); ctx.arc(80, 66, 5, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#1c1917';
-            ctx.beginPath(); ctx.arc(70, 50, 15, Math.PI, Math.PI * 1.8); ctx.fill();
             ctx.restore();
         }
     },
-    // 晨運太極阿伯：白色太極服、白髮，雙手推掌
+
+    // 8. 晨運太極團：銀白眉鬚功夫阿伯、白色盤扣唐裝練功服、深蹲馬步雙掌推出太極氣勁
     taichi: {
         draw(ctx) {
-            npcPerson(ctx, {
-                skin: '#d8ab8a', top: '#f5f5f4', bottom: '#e7e5e4', shoes: '#111',
-                legs: [[[62, 150], [44, 230]], [[78, 150], [96, 230]]],
-                backArm: [[64, 92], [44, 70], [36, 44]],
-                frontArm: [[76, 94], [104, 92], [126, 90]]
+            const A = ComicArtGenerator;
+            npcGroundShadow(ctx, 78, 240, 48, 9);
+            npcComicBody(ctx, {
+                cx: 74, hipY: 156, bodyW: 46,
+                top: '#f8fafc', topDark: '#e2e8f0', bottom: '#f1f5f9', bottomDark: '#cbd5e1', shoes: '#0f172a',
+                legs: [[[62, 156], [42, 192], [44, 232]], [[86, 156], [108, 192], [104, 232]]],
+                backArm: [[64, 92], [42, 74], [36, 52]]
             });
-            ctx.fillStyle = '#e5e7eb';
-            ctx.beginPath(); ctx.arc(66, 50, 12, Math.PI, Math.PI * 1.9); ctx.fill();
-            ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-            ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.moveTo(70, 96); ctx.lineTo(70, 146); ctx.stroke();
+            // 唐裝對襟盤扣與黑腰帶
+            inkFold(ctx, [[74, 88], [74, 154]], 2, 0.75);
+            [98, 112, 126, 140].forEach(by => {
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(69, by, 10, 2.5);
+            });
+            inkPoly(ctx, [[50, 148], [98, 148], [98, 156], [50, 156]], '#1e293b', 2);
+
+            npcComicHead(ctx, 75, 58, 16.5, { skin: '#d8aa88', browColor: '#f8fafc', stern: true });
+            // 白髮髻與長白山羊鬍
+            inkPoly(ctx, [[56, 50], [60, 36], [84, 37], [88, 48]], '#e2e8f0', 2.1);
+            inkPoly(ctx, [[82, 72], [92, 72], [89, 92]], '#f8fafc', 1.8);
+
+            // 右掌向前推出太極掌風
+            A.sculptedSegment(ctx, [80, 94], [108, 92], 18, 16, '#f8fafc', '#cbd5e1');
+            A.sculptedSegment(ctx, [108, 92], [132, 88], 16, 14, '#f8fafc', '#cbd5e1');
+            A.hand(ctx, 136, 86, 5.8, -0.9);
+            ctx.strokeStyle = 'rgba(253,224,71,0.75)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(142, 86, 13, -0.9, 0.9);
+            ctx.stroke();
         }
     }
 };

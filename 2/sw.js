@@ -55,9 +55,9 @@ self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
-// 只經手「開啟頁面」：一律走網路，連不上就回無法連線頁；其他請求（遊戲檔案、廣告等）都不經手，照常走網路
+// 只經手「開啟頁面」：一律走網路，連不上就回無法連線頁；其他請求（遊戲檔案、廣告 iframe 等）都不經手，照常走網路
 self.addEventListener('fetch', event => {
-    if (event.request.mode !== 'navigate') return;
+    if (event.request.mode !== 'navigate' || event.request.destination === 'iframe' || new URL(event.request.url).origin !== self.location.origin) return;
     event.respondWith(fetch(event.request).catch(() => new Response(OFFLINE_HTML, {
         status: 503,
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }

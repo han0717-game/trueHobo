@@ -15,17 +15,20 @@ class CoverScene extends Phaser.Scene {
         // 1. 封面原圖：以 C 位長椅為定點緩慢推近
         this.coverImg = addArtImage(this, 'img0');
         kenBurns(this, this.coverImg, fx.bench, 1.05, 9000, true);
-        this.artFx = addNeonGlow(this, fx.lanterns, 2);
+        this.artFx = [...addNeonGlow(this, fx.lanterns, 2), ...addLampGlow(this, fx.lamp, 3)];
 
         // C 位長椅的金光、手電筒光暈
         const benchGlow = this.add.image(fx.bench.x, fx.bench.y - 10, glowKey(this, 0xffc46b))
             .setBlendMode(ADD).setDisplaySize(380, 150).setDepth(4);
-        this.tweens.add({ targets: benchGlow, alpha: { from: 0.2, to: 0.5 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        this.tweens.add({ targets: benchGlow, alpha: { from: 0.18, to: 0.45 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         const beamGlow = this.add.image(fx.beam.x - 10, fx.beam.y, glowKey(this, 0xfff4c2))
-            .setBlendMode(ADD).setScale(0.5).setDepth(4);
-        this.tweens.add({ targets: beamGlow, alpha: { from: 0.4, to: 0.9 }, duration: 260, yoyo: true, repeat: -1 });
-        const moonGlow = this.add.image(fx.moon.x, fx.moon.y, glowKey(this, 0xfff1c2)).setBlendMode(ADD).setScale(1.1).setAlpha(0.25).setDepth(4);
-        this.artFx.push(trackArt(benchGlow), trackArt(beamGlow), trackArt(moonGlow));
+            .setBlendMode(ADD).setScale(0.55).setDepth(4);
+        this.tweens.add({ targets: beamGlow, alpha: { from: 0.35, to: 0.85 }, duration: 260, yoyo: true, repeat: -1 });
+        this.artFx.push(trackArt(benchGlow), trackArt(beamGlow));
+        if (fx.moon) {
+            const moonGlow = this.add.image(fx.moon.x, fx.moon.y, glowKey(this, 0xfff1c2)).setBlendMode(ADD).setScale(1.1).setAlpha(0.25).setDepth(4);
+            this.artFx.push(trackArt(moonGlow));
+        }
 
         addRain(this, { density: 0.6 });
         addFilmFinish(this);
