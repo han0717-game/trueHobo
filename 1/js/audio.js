@@ -22,18 +22,18 @@ class StreetAudioEngine {
         // audio：真人配音檔（放在 audio/ 資料夾，念的內容要跟 text 一樣；text 是畫面上的字幕）；
         // 有任何一個音檔載得到，就只從有音檔的台詞裡挑；全部沒有才用瀏覽器男聲念 tts（華語諧音），pitch 壓低讓聲音粗一點
         this.taiwaneseBurnLines = [
-            { text: "幹！燙著恁爸", tts: "幹！燙著恁爸", pitch: 0.7, rate: 1, audio: './audio/audio01.mp3' },
-            { text: "啊！幹", tts: "啊！幹", pitch: 0.7, rate: 1, audio: './audio/audio02.mp3' },
-            { text: "阿娘喂！", tts: "阿娘喂！", pitch: 0.7, rate: 1, audio: './audio/audio03.mp3' },
-            { text: "唉！機掰", tts: "唉！機掰", pitch: 0.7, rate: 1, audio: './audio/audio04.mp3' },
-            { text: "哭爸！燙啦", tts: "哭爸！燙啦", pitch: 0.7, rate: 1, audio: './audio/audio05.mp3' },
-            { text: "哭爸", tts: "哭爸", pitch: 0.7, rate: 1, audio: './audio/audio06.mp3' },
-            { text: "幹", tts: "幹", pitch: 0.7, rate: 1, audio: './audio/audio07.mp3' },
-            { text: "恁老師咧", tts: "恁老師咧", pitch: 0.7, rate: 1, audio: './audio/audio08.mp3' },
-            { text: "燙", tts: "燙", pitch: 0.7, rate: 1, audio: './audio/audio09.mp3' }
+            { text: "幹！燙著恁爸", tts: "幹！燙丟拎北", pitch: 0.7, rate: 1, audio: './_audio/_audio01.mp3' },
+            { text: "啊！幹", tts: "啊！幹", pitch: 0.7, rate: 1, audio: './_audio/_audio02.mp3' },
+            { text: "阿娘喂！", tts: "阿娘喂！", pitch: 0.7, rate: 1, audio: './_audio/_audio03.mp3' },
+            { text: "唉！機掰", tts: "唉！機掰", pitch: 0.7, rate: 1, audio: './_audio/_audio04.mp3' },
+            { text: "哭爸！燙啦", tts: "靠北！修啦", pitch: 0.7, rate: 1, audio: './_audio/_audio05.mp3' },
+            { text: "哭爸", tts: "靠北", pitch: 0.7, rate: 1, audio: './_audio/_audio06.mp3' },
+            { text: "幹", tts: "幹", pitch: 0.7, rate: 1, audio: './_audio/_audio07.mp3' },
+            { text: "恁老師咧", tts: "林老師咧", pitch: 0.7, rate: 1, audio: './_audio/_audio08.mp3' },
+            { text: "燙", tts: "修", pitch: 0.7, rate: 1, audio: './_audio/_audio09.mp3' }
         ];
         // 劇情裡阿睿看到鐵盤煙灰缸、眼睛亮起來的驚呼（找不到音檔時改用合成的「哇嗚」+ 亮晶晶音效）
-        this.wowLine = { text: 'WOW！', audio: './audio/audio10.mp3' };
+        this.wowLine = { text: 'WOW！', audio: './_audio/_audio10.mp3' };
 
         // 在黃金過癮區連續五連擊的爽叫：只顯示字幕（搭配爽臉圖），不出聲
         this.pleasureLines = [
