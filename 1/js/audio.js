@@ -19,10 +19,10 @@ class StreetAudioEngine {
         this.rainGain = null;
 
         // 角色語音微調（瀏覽器 TTS）：
-        // voicePitchScale：音高倍率，越小越低沉（例如 0.85 更低沉、1.1 稍高；會再乘上依男／女聲自動壓低的基準值）
+        // voicePitchScale：音高倍率，越小越低沉（目前已將各語音基準壓到系統最底限 0 ~ 0.22；想調高可設 > 1.0）
         // voiceRate：講話速度（1.0 為原速，調高讓被燙到罵髒話更急促有力）
         this.voicePitchScale = 1.0;
-        this.voiceRate = 1.38;
+        this.voiceRate = 1.42;
 
         // Taiwanese Hokkien Burn Lines (台式閩南語燙傷語音台詞)
         // audio：真人配音檔（放在 audio/ 資料夾，念的內容要跟 text 一樣；text 是畫面上的字幕）；
@@ -107,43 +107,45 @@ class StreetAudioEngine {
     }
 
     // 燙嘴台詞的瀏覽器語音：
-    // 1. 優先挑台灣／中文男聲（Rocko、Grandpa、Zhiwei、Reed、YunJhe、Eddy 等），壓低音高呈現粗獷低沉大叔聲線；
-    // 2. 若系統只有台灣女聲，優先選本機語音（localService=true，如 Windows 的 Hanhan／Yating、Mac 的 Meijia），
-    //    避開 Chrome 遠端「Google 國語（臺灣）」（遠端語音會忽略 pitch 設定導致聲音偏高），並壓到 0.42 轉為渾厚低沉嗓音。
+    // 1. 優先挑台灣／中文男聲（Rocko、Grandpa、Zhiwei、Reed、YunJhe、Eddy 等），音高壓到 0.08 ~ 0.22 的超低沉大叔聲線；
+    // 2. 若系統只有台灣女聲（如 Windows Chrome 預設只有 Microsoft Hanhan、Mac 只有 Meijia），
+    //    優先選本機語音（localService=true）並將音高壓到瀏覽器支援的最底限 0（Windows SAPI -10 / Apple 0.5x；Android 保底 0.1 避免歸零失效）。
     pickVoiceProfile() {
         const voices = (this.cachedVoices && this.cachedVoices.length)
             ? this.cachedVoices
             : (window.speechSynthesis.getVoices() || []);
+        const isAndroid = /Android/i.test(navigator.userAgent || '');
+        const floorPitch = isAndroid ? 0.1 : 0;
         const isTw = v => /^zh[-_](TW|Hant)/i.test(v.lang) || /Taiwan|臺灣|台灣|Meijia|Hsiao|Yating|Hanhan|Zhiwei|YunJhe/i.test(v.lang + ' ' + v.name);
         const twVoices = voices.filter(isTw);
 
-        // 1. 本身偏低沉的男聲（Mac / iOS）
+        // 1. 本身偏低沉的男聲（Mac / iOS：WebKit 將 0~1 映射到 0.5~1.0，壓到 0.22 約等於 0.61x 倍頻）
         for (const name of ['Rocko', 'Grandpa']) {
             const deepMale = twVoices.find(v => v.name.includes(name));
-            if (deepMale) return { voice: deepMale, pitch: 0.62, rateScale: 0.95 };
+            if (deepMale) return { voice: deepMale, pitch: 0.22, rateScale: 0.95 };
         }
         // 2. 台灣自然／本機男聲（Windows Zhiwei、Edge YunJhe、Mac Reed / Eddy）
         for (const name of ['Zhiwei', 'Reed', 'YunJhe', 'Eddy']) {
             const male = twVoices.find(v => v.name.includes(name)) || voices.find(v => v.name.includes(name));
             if (male) {
                 const isApple = /Reed|Eddy/i.test(male.name);
-                return { voice: male, pitch: 0.5, rateScale: isApple ? 0.95 : 1.0 };
+                return { voice: male, pitch: 0.08, rateScale: isApple ? 0.95 : 1.0 };
             }
         }
         // 3. 其他中文本機男聲備援（若有安裝）
         for (const name of ['Wanlung', 'Danny', 'Kangkang', 'Yunyang']) {
             const otherMale = voices.find(v => v.name.includes(name));
-            if (otherMale) return { voice: otherMale, pitch: 0.52, rateScale: 1.0 };
+            if (otherMale) return { voice: otherMale, pitch: 0.1, rateScale: 1.0 };
         }
-        // 4. 本機台灣語音（localService=true 才能真正吃進低 pitch；遠端 Google 語音常鎖死原音高）
+        // 4. 本機台灣語音（localService=true 才能真正吃進低 pitch；壓到最底限 0 = Windows SAPI -10 / Apple 0.5x）
         const localTw = twVoices.find(v => v.localService);
         if (localTw) {
             const isApple = /Meijia/i.test(localTw.name);
-            return { voice: localTw, pitch: 0.42, rateScale: isApple ? 0.95 : 1.0 };
+            return { voice: localTw, pitch: floorPitch, rateScale: isApple ? 0.95 : 1.0 };
         }
 
         // 5. 最後備援（遠端台灣國語語音）
-        return { voice: twVoices[0] || null, pitch: 0.42, rateScale: 1.0 };
+        return { voice: twVoices[0] || null, pitch: floorPitch, rateScale: 1.0 };
     }
 
     startContinuousBGM() {
@@ -429,11 +431,13 @@ class StreetAudioEngine {
         try {
             window.speechSynthesis.cancel();
             const profile = this.pickVoiceProfile();
+            const isAndroid = /Android/i.test(navigator.userAgent || '');
+            const minPitch = isAndroid ? 0.1 : 0;
             const utter = new SpeechSynthesisUtterance(line.tts || line.text);
-            utter.lang = 'zh-TW';
+            utter.lang = (profile.voice && profile.voice.lang) || 'zh-TW';
             const rawPitch = (line.pitch ?? profile.pitch) * this.voicePitchScale;
             const rawRate = (line.rate ?? this.voiceRate) * profile.rateScale;
-            utter.pitch = Math.max(0.1, Math.min(2.0, rawPitch));
+            utter.pitch = Math.max(minPitch, Math.min(2.0, rawPitch));
             utter.rate = Math.max(0.5, Math.min(3.0, rawRate));
             utter.volume = 1.0;
             if (profile.voice) utter.voice = profile.voice;
@@ -461,9 +465,9 @@ class StreetAudioEngine {
 
             const osc = ctx.createOscillator();
             osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(108, now);
-            osc.frequency.linearRampToValueAtTime(195, now + 0.17);
-            osc.frequency.exponentialRampToValueAtTime(92, now + dur);
+            osc.frequency.setValueAtTime(88, now);
+            osc.frequency.linearRampToValueAtTime(162, now + 0.17);
+            osc.frequency.exponentialRampToValueAtTime(75, now + dur);
 
             const out = ctx.createGain();
             out.gain.setValueAtTime(0.001, now);
@@ -473,7 +477,7 @@ class StreetAudioEngine {
             out.connect(ctx.destination);
 
             // 兩個低沉男聲共振峰：「ㄨ」→「ㄚ」→「ㄨ」
-            [[250, 700, 260], [650, 1100, 620]].forEach(([from, peak, to]) => {
+            [[220, 640, 230], [580, 980, 560]].forEach(([from, peak, to]) => {
                 const f = ctx.createBiquadFilter();
                 f.type = 'bandpass';
                 f.Q.value = 4.5;
