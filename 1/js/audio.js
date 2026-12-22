@@ -18,19 +18,25 @@ class StreetAudioEngine {
         this.inhaleGain = null;
         this.rainGain = null;
 
+        // 角色語音微調（瀏覽器 TTS）：
+        // voicePitchScale：音高倍率，越小越低沉（例如 0.85 更低沉、1.1 稍高；會再乘上依男／女聲自動壓低的基準值）
+        // voiceRate：講話速度（1.0 為原速，調高讓被燙到罵髒話更急促有力）
+        this.voicePitchScale = 1.0;
+        this.voiceRate = 1.38;
+
         // Taiwanese Hokkien Burn Lines (台式閩南語燙傷語音台詞)
         // audio：真人配音檔（放在 audio/ 資料夾，念的內容要跟 text 一樣；text 是畫面上的字幕）；
-        // 有任何一個音檔載得到，就只從有音檔的台詞裡挑；全部沒有才用瀏覽器男聲念 tts（華語諧音），pitch 壓低讓聲音粗一點
+        // 有任何一個音檔載得到，就只從有音檔的台詞裡挑；全部沒有才用瀏覽器語音念 tts（華語諧音，句中改用逗號或連念避免停頓過久）
         this.taiwaneseBurnLines = [
-            { text: "幹！燙著恁爸", tts: "幹！燙丟拎北", pitch: 0.7, rate: 1, audio: './_audio/_audio01.mp3' },
-            { text: "啊！幹", tts: "啊！幹", pitch: 0.7, rate: 1, audio: './_audio/_audio02.mp3' },
-            { text: "阿娘喂！", tts: "阿娘喂！", pitch: 0.7, rate: 1, audio: './_audio/_audio03.mp3' },
-            { text: "唉！機掰", tts: "唉！機掰", pitch: 0.7, rate: 1, audio: './_audio/_audio04.mp3' },
-            { text: "哭爸！燙啦", tts: "靠北！修啦", pitch: 0.7, rate: 1, audio: './_audio/_audio05.mp3' },
-            { text: "哭爸", tts: "靠北", pitch: 0.7, rate: 1, audio: './_audio/_audio06.mp3' },
-            { text: "幹", tts: "幹", pitch: 0.7, rate: 1, audio: './_audio/_audio07.mp3' },
-            { text: "恁老師咧", tts: "林老師咧", pitch: 0.7, rate: 1, audio: './_audio/_audio08.mp3' },
-            { text: "燙", tts: "修", pitch: 0.7, rate: 1, audio: './_audio/_audio09.mp3' }
+            { text: "幹！燙著恁爸", tts: "幹，燙丟拎北！", audio: './_audio/_audio01.mp3' },
+            { text: "啊！幹", tts: "啊幹！", audio: './_audio/_audio02.mp3' },
+            { text: "阿娘喂！", tts: "阿娘喂！", audio: './_audio/_audio03.mp3' },
+            { text: "唉！機掰", tts: "唉，機掰！", audio: './_audio/_audio04.mp3' },
+            { text: "哭爸！燙啦", tts: "靠北，修啦！", audio: './_audio/_audio05.mp3' },
+            { text: "哭爸", tts: "靠北！", audio: './_audio/_audio06.mp3' },
+            { text: "幹", tts: "幹！", audio: './_audio/_audio07.mp3' },
+            { text: "恁老師咧", tts: "林老師咧！", audio: './_audio/_audio08.mp3' },
+            { text: "燙", tts: "修！", audio: './_audio/_audio09.mp3' }
         ];
         // 劇情裡阿睿看到鐵盤煙灰缸、眼睛亮起來的驚呼（找不到音檔時改用合成的「哇嗚」+ 亮晶晶音效）
         this.wowLine = { text: 'WOW！', audio: './_audio/_audio10.mp3' };
@@ -46,11 +52,22 @@ class StreetAudioEngine {
 
         // 洗牌袋：每一組台詞各自記「還沒抽到的」和「上一句」（見 drawLine）
         this.lineBags = {};
+        this.cachedVoices = [];
+        if ('speechSynthesis' in window) {
+            this.cachedVoices = window.speechSynthesis.getVoices() || [];
+            if (typeof window.speechSynthesis.addEventListener === 'function') {
+                window.speechSynthesis.addEventListener('voiceschanged', () => {
+                    this.cachedVoices = window.speechSynthesis.getVoices() || [];
+                });
+            }
+        }
     }
 
-    // 所有真人配音檔的路徑（開場預先下載用）
+    // 所有真人配音檔的路徑（開場預先下載用；路徑改為 _audio 停用時略過，避免產生 404）
     voiceClipSrcs() {
-        return [...this.taiwaneseBurnLines, this.wowLine].filter(l => l.audio).map(l => l.audio);
+        return [...this.taiwaneseBurnLines, this.wowLine]
+            .filter(l => l.audio && !l.audio.includes('/_audio/'))
+            .map(l => l.audio);
     }
 
     // 台詞用「洗牌袋」抽：整副洗亂後依序抽，抽完才重洗，每一輪每句剛好出現一次，
@@ -89,16 +106,44 @@ class StreetAudioEngine {
         }
     }
 
-    // 燙嘴台詞的瀏覽器語音：男聲由低沉到一般排序，Apple 的 Rocko → Grandpa → Reed → Eddy（Mac、iPhone），
-    // 微軟的 YunJhe、Zhiwei（Windows）；都沒有才退回其他台灣中文語音（多半是女聲，例如 Chrome 的 Google 國語、Mac 的美佳）
-    pickBurnVoice() {
-        const voices = window.speechSynthesis.getVoices();
-        const twVoices = voices.filter(v => /^zh[-_]TW$/i.test(v.lang));
-        for (const name of ['Rocko', 'Grandpa', 'Reed', 'Eddy', 'YunJhe', 'Zhiwei']) {
-            const male = twVoices.find(v => v.name.includes(name));
-            if (male) return male;
+    // 燙嘴台詞的瀏覽器語音：
+    // 1. 優先挑台灣／中文男聲（Rocko、Grandpa、Zhiwei、Reed、YunJhe、Eddy 等），壓低音高呈現粗獷低沉大叔聲線；
+    // 2. 若系統只有台灣女聲，優先選本機語音（localService=true，如 Windows 的 Hanhan／Yating、Mac 的 Meijia），
+    //    避開 Chrome 遠端「Google 國語（臺灣）」（遠端語音會忽略 pitch 設定導致聲音偏高），並壓到 0.42 轉為渾厚低沉嗓音。
+    pickVoiceProfile() {
+        const voices = (this.cachedVoices && this.cachedVoices.length)
+            ? this.cachedVoices
+            : (window.speechSynthesis.getVoices() || []);
+        const isTw = v => /^zh[-_](TW|Hant)/i.test(v.lang) || /Taiwan|臺灣|台灣|Meijia|Hsiao|Yating|Hanhan|Zhiwei|YunJhe/i.test(v.lang + ' ' + v.name);
+        const twVoices = voices.filter(isTw);
+
+        // 1. 本身偏低沉的男聲（Mac / iOS）
+        for (const name of ['Rocko', 'Grandpa']) {
+            const deepMale = twVoices.find(v => v.name.includes(name));
+            if (deepMale) return { voice: deepMale, pitch: 0.62, rateScale: 0.95 };
         }
-        return voices.find(v => v.lang.includes('TW') || v.name.includes('Taiwan') || v.name.includes('Meijia') || v.name.includes('Hsiao')) || null;
+        // 2. 台灣自然／本機男聲（Windows Zhiwei、Edge YunJhe、Mac Reed / Eddy）
+        for (const name of ['Zhiwei', 'Reed', 'YunJhe', 'Eddy']) {
+            const male = twVoices.find(v => v.name.includes(name)) || voices.find(v => v.name.includes(name));
+            if (male) {
+                const isApple = /Reed|Eddy/i.test(male.name);
+                return { voice: male, pitch: 0.5, rateScale: isApple ? 0.95 : 1.0 };
+            }
+        }
+        // 3. 其他中文本機男聲備援（若有安裝）
+        for (const name of ['Wanlung', 'Danny', 'Kangkang', 'Yunyang']) {
+            const otherMale = voices.find(v => v.name.includes(name));
+            if (otherMale) return { voice: otherMale, pitch: 0.52, rateScale: 1.0 };
+        }
+        // 4. 本機台灣語音（localService=true 才能真正吃進低 pitch；遠端 Google 語音常鎖死原音高）
+        const localTw = twVoices.find(v => v.localService);
+        if (localTw) {
+            const isApple = /Meijia/i.test(localTw.name);
+            return { voice: localTw, pitch: 0.42, rateScale: isApple ? 0.95 : 1.0 };
+        }
+
+        // 5. 最後備援（遠端台灣國語語音）
+        return { voice: twVoices[0] || null, pitch: 0.42, rateScale: 1.0 };
     }
 
     startContinuousBGM() {
@@ -327,9 +372,12 @@ class StreetAudioEngine {
         const line = this.drawLine('burn', pool);
         const playedClip = !!line.audio && VoiceClips.play(line.audio);
 
+        // 2. Web Speech API 念低沉急促的台語諧音（沒有真人配音時才念）
+        const spoke = !playedClip && this.speakLine(line);
+
         if (this.ctx) {
             const now = this.ctx.currentTime;
-            // 1. Hot skin sizzle sound ("Tssss!")
+            // Hot skin sizzle sound ("Tssss!")
             const sizzleBuf = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.4, this.ctx.sampleRate);
             const ch = sizzleBuf.getChannelData(0);
             for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ch.length * 0.35));
@@ -346,55 +394,54 @@ class StreetAudioEngine {
             sizzleGain.connect(this.ctx.destination);
             sizzleSrc.start(now);
 
-            // 2. Synthesized vocal pain grunt/cry fallback ("Ah-niang-wei! Sio-lah!")（有真人配音就不用）
-            if (!playedClip) {
+            // 3. 連瀏覽器語音都不支援時的最後備援：低沉短促的大叔悶哼（不再疊在 TTS 上面造成高音拖拍）
+            if (!playedClip && !spoke) {
                 const vOsc = this.ctx.createOscillator();
                 const vGain = this.ctx.createGain();
                 vOsc.type = 'sawtooth';
-                // Taiwanese exclamation pitch contour
-                vOsc.frequency.setValueAtTime(290, now + 0.05);
-                vOsc.frequency.linearRampToValueAtTime(420, now + 0.18); // "啊娘~"
-                vOsc.frequency.linearRampToValueAtTime(240, now + 0.34); // "喂~"
-                vOsc.frequency.setValueAtTime(380, now + 0.38);          // "燒(Sio)!"
-                vOsc.frequency.exponentialRampToValueAtTime(170, now + 0.68); // "啦!"
+                vOsc.frequency.setValueAtTime(125, now + 0.03);
+                vOsc.frequency.linearRampToValueAtTime(165, now + 0.11);
+                vOsc.frequency.exponentialRampToValueAtTime(82, now + 0.38);
 
                 const formant = this.ctx.createBiquadFilter();
                 formant.type = 'bandpass';
-                formant.frequency.setValueAtTime(850, now);
-                formant.Q.value = 3.5;
+                formant.frequency.setValueAtTime(520, now);
+                formant.Q.value = 3.2;
 
                 vGain.gain.setValueAtTime(0.001, now);
-                vGain.gain.linearRampToValueAtTime(0.28, now + 0.06);
-                vGain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+                vGain.gain.linearRampToValueAtTime(0.28, now + 0.04);
+                vGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
 
                 vOsc.connect(formant);
                 formant.connect(vGain);
                 vGain.connect(this.ctx.destination);
-                vOsc.start(now + 0.05);
-                vOsc.stop(now + 0.72);
+                vOsc.start(now + 0.03);
+                vOsc.stop(now + 0.42);
             }
         }
-
-        // 3. Web Speech API with Taiwanese Mandarin/Hokkien phonetic inflection（沒有真人配音時才念）
-        if (!playedClip) this.speakLine(line);
 
         return line.text;
     }
 
-    // 用瀏覽器語音念台詞（沒有真人配音時的備援）
+    // 用瀏覽器語音念台詞（沒有真人配音時的備援）；成功送出回傳 true
     speakLine(line) {
-        if (!('speechSynthesis' in window)) return;
+        if (!('speechSynthesis' in window)) return false;
         try {
             window.speechSynthesis.cancel();
-            const utter = new SpeechSynthesisUtterance(line.tts);
+            const profile = this.pickVoiceProfile();
+            const utter = new SpeechSynthesisUtterance(line.tts || line.text);
             utter.lang = 'zh-TW';
-            utter.pitch = line.pitch;
-            utter.rate = line.rate;
+            const rawPitch = (line.pitch ?? profile.pitch) * this.voicePitchScale;
+            const rawRate = (line.rate ?? this.voiceRate) * profile.rateScale;
+            utter.pitch = Math.max(0.1, Math.min(2.0, rawPitch));
+            utter.rate = Math.max(0.5, Math.min(3.0, rawRate));
             utter.volume = 1.0;
-            const voice = this.pickBurnVoice();
-            if (voice) utter.voice = voice;
+            if (profile.voice) utter.voice = profile.voice;
             window.speechSynthesis.speak(utter);
-        } catch (e) { }
+            return true;
+        } catch (e) {
+            return false;
+        }
     }
 
     // 劇情：阿睿看到鐵盤煙灰缸眼睛一亮的「WOW」。有 audio10.mp3 就播，沒有就用合成音效
@@ -404,34 +451,34 @@ class StreetAudioEngine {
         this.playSynthWow();
     }
 
-    // 找不到 WOW 音檔時的備援：合成人聲「哇～嗚」（音高先揚後落、共振峰由窄開到寬再收回）+ 三聲亮晶晶的鈴音
+    // 找不到 WOW 音檔時的備援：低沉俐落的大叔合成人聲「哇～嗚」+ 三聲亮晶晶的鈴音
     playSynthWow() {
         if (!this.ctx) return;
         try {
             const ctx = this.ctx;
             const now = ctx.currentTime;
-            const dur = 0.62;
+            const dur = 0.46;
 
             const osc = ctx.createOscillator();
             osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(190, now);
-            osc.frequency.linearRampToValueAtTime(360, now + 0.24);
-            osc.frequency.exponentialRampToValueAtTime(170, now + dur);
+            osc.frequency.setValueAtTime(108, now);
+            osc.frequency.linearRampToValueAtTime(195, now + 0.17);
+            osc.frequency.exponentialRampToValueAtTime(92, now + dur);
 
             const out = ctx.createGain();
             out.gain.setValueAtTime(0.001, now);
-            out.gain.linearRampToValueAtTime(0.34, now + 0.08);
-            out.gain.setValueAtTime(0.34, now + 0.36);
+            out.gain.linearRampToValueAtTime(0.36, now + 0.06);
+            out.gain.setValueAtTime(0.36, now + 0.26);
             out.gain.exponentialRampToValueAtTime(0.001, now + dur);
             out.connect(ctx.destination);
 
-            // 兩個共振峰：「ㄨ」(300 / 800Hz) → 「ㄚ」(850 / 1300Hz) → 「ㄨ」
-            [[300, 850, 320], [800, 1300, 750]].forEach(([from, peak, to]) => {
+            // 兩個低沉男聲共振峰：「ㄨ」→「ㄚ」→「ㄨ」
+            [[250, 700, 260], [650, 1100, 620]].forEach(([from, peak, to]) => {
                 const f = ctx.createBiquadFilter();
                 f.type = 'bandpass';
-                f.Q.value = 5;
+                f.Q.value = 4.5;
                 f.frequency.setValueAtTime(from, now);
-                f.frequency.linearRampToValueAtTime(peak, now + 0.24);
+                f.frequency.linearRampToValueAtTime(peak, now + 0.17);
                 f.frequency.linearRampToValueAtTime(to, now + dur);
                 osc.connect(f);
                 f.connect(out);
